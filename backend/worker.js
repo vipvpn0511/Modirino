@@ -115,7 +115,7 @@ async function telegramAdminCall(env, method, body, respond) {
 
 function authorized(request, env) {
   if (!env.ADMIN_API_KEY) return false;
-  return constantTimeEqual((request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, ""), env.ADMIN_API_KEY);
+  return constantTimeEqual((request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim(), env.ADMIN_API_KEY.trim());
 }
 function constantTimeEqual(a, b) {
   if (!a || !b || a.length !== b.length) return false;
