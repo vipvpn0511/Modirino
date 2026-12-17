@@ -6,7 +6,8 @@ const id = () => crypto.randomUUID();
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);\n    const respond = (data, status = 200) => json(data, status, env);
+    const url = new URL(request.url);
+    const respond = (data, status = 200) => json(data, status, env);
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders(env) });
     }
@@ -14,13 +15,13 @@ export default {
       return respond({ ok: true, service: "modirino-api", version: "0.1.0", database_bound: Boolean(env.DB) });
     }
     if (url.pathname === "/api/telegram/webhook" && request.method === "POST") {
-      if (!env.DB || !env.BOT_WEBHOOK_SECRET || !env.BOT_TOKEN) return json({ ok: false, error: "service_not_configured" }, 503);
+      if (!env.DB || !env.BOT_WEBHOOK_SECRET || !env.BOT_TOKEN) return respond({ ok: false, error: "service_not_configured" }, 503);
       const supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
-      if (!constantTimeEqual(supplied, env.BOT_WEBHOOK_SECRET)) return json({ ok: false, error: "unauthorized" }, 401);
+      if (!constantTimeEqual(supplied, env.BOT_WEBHOOK_SECRET)) return respond({ ok: false, error: "unauthorized" }, 401);
       let update;
-      try { update = await request.json(); } catch { return json({ ok: false, error: "invalid_json" }, 400); }
+      try { update = await request.json(); } catch { return respond({ ok: false, error: "invalid_json" }, 400); }
       const message = update.message || update.edited_message;
-      if (!message?.chat?.id) return json({ ok: true, ignored: true });
+      if (!message?.chat?.id) return respond({ ok: true, ignored: true });
       const peerId = String(message.chat.id);
       const conversationId = "bot:" + peerId;
       const sentAt = new Date((message.date || Math.floor(Date.now()/1000))*1000).toISOString();
@@ -37,30 +38,30 @@ export default {
         ).bind(id(), conversationId, externalId, title, body, sentAt).run();
         await env.DB.prepare("INSERT OR IGNORE INTO webhook_events (id,source,processed) VALUES (?,'telegram-bot',1)")
           .bind(String(update.update_id || id())).run();
-        return json({ ok: true, stored: true });
+        return respond({ ok: true, stored: true });
       } catch {
-        return json({ ok: false, error: "storage_failed" }, 500);
+        return respond({ ok: false, error: "storage_failed" }, 500);
       }
     }
     if (url.pathname === "/api/conversations" && request.method === "GET") {
-      if (!env.DB) return json({ ok: false, error: "database_not_configured" }, 503);
-      if (!authorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401);
+      if (!env.DB) return respond({ ok: false, error: "database_not_configured" }, 503);
+      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       const { results } = await env.DB.prepare(
         "SELECT id,source,peer_id,title,username,last_message_at,unread_count,is_archived FROM conversations ORDER BY last_message_at DESC LIMIT 100"
       ).all();
-      return json({ ok: true, conversations: results });
+      return respond({ ok: true, conversations: results });
     }
     if (url.pathname === "/api/messages" && request.method === "GET") {
-      if (!env.DB) return json({ ok: false, error: "database_not_configured" }, 503);
-      if (!authorized(request, env)) return json({ ok: false, error: "unauthorized" }, 401);
+      if (!env.DB) return respond({ ok: false, error: "database_not_configured" }, 503);
+      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       const conversationId = url.searchParams.get("conversation_id");
-      if (!conversationId || conversationId.length > 200) return json({ ok: false, error: "conversation_id_required" }, 400);
+      if (!conversationId || conversationId.length > 200) return respond({ ok: false, error: "conversation_id_required" }, 400);
       const { results } = await env.DB.prepare(
         "SELECT id,external_id,direction,sender_name,body,sent_at FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 100"
       ).bind(conversationId).all();
-      return json({ ok: true, messages: results });
+      return respond({ ok: true, messages: results });
     }
-    return json({ ok: false, error: "not_found" }, 404);
+    return respond({ ok: false, error: "not_found" }, 404);
   }
 };
 
