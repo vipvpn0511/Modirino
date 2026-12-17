@@ -24,3 +24,15 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           npx --yes wrangler@4 deploy --config backend/wrangler.toml
+
+      - name: Configure admin API secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+        run: |
+          if [ -z "$ADMIN_API_KEY" ]; then
+            echo "GitHub Actions secret ADMIN_API_KEY is missing."
+            exit 1
+          fi
+          printf '%s' "$ADMIN_API_KEY" | npx --yes wrangler@4 secret put ADMIN_API_KEY --config backend/wrangler.toml
