@@ -3,6 +3,7 @@ const json = (data, status = 200, env = {}) => new Response(JSON.stringify(data)
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env) }
 });
 const id = () => crypto.randomUUID();
+const WEBHOOK_URL = "https://modirino-api.aliboysad2021.workers.dev/api/telegram/webhook";
 
 export default {
   async fetch(request, env) {
@@ -12,8 +13,25 @@ export default {
       return new Response(null, { headers: corsHeaders(env) });
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return respond({ ok: true, service: "modirino-api", version: "0.1.0", database_bound: Boolean(env.DB) });
+      return respond({ ok: true, service: "modirino-api", version: "0.2.0", database_bound: Boolean(env.DB) });
     }
+
+    // Admin-only Telegram setup. Bot credentials are read from Worker secrets and never returned.
+    if (url.pathname === "/api/admin/telegram/set-webhook" && request.method === "POST") {
+      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
+      if (!env.BOT_TOKEN || !env.BOT_WEBHOOK_SECRET) return respond({ ok: false, error: "telegram_secrets_not_configured" }, 503);
+      return telegramAdminCall(env, "setWebhook", {
+        url: WEBHOOK_URL,
+        secret_token: env.BOT_WEBHOOK_SECRET,
+        allowed_updates: ["message", "edited_message"]
+      }, respond);
+    }
+    if (url.pathname === "/api/admin/telegram/webhook-info" && request.method === "GET") {
+      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
+      if (!env.BOT_TOKEN) return respond({ ok: false, error: "bot_token_not_configured" }, 503);
+      return telegramAdminCall(env, "getWebhookInfo", undefined, respond);
+    }
+
     if (url.pathname === "/api/telegram/webhook" && request.method === "POST") {
       if (!env.DB || !env.BOT_WEBHOOK_SECRET || !env.BOT_TOKEN) return respond({ ok: false, error: "service_not_configured" }, 503);
       const supplied = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
@@ -65,9 +83,36 @@ export default {
   }
 };
 
+async function telegramAdminCall(env, method, body, respond) {
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) return respond({ ok: false, telegram_ok: false, description: data.description || "Telegram API request failed" }, 502);
+    if (method === "getWebhookInfo") {
+      const info = data.result || {};
+      return respond({ ok: true, telegram_ok: true, webhook: {
+        url: info.url || "",
+        has_custom_certificate: Boolean(info.has_custom_certificate),
+        pending_update_count: info.pending_update_count || 0,
+        last_error_date: info.last_error_date || null,
+        last_error_message: info.last_error_message || null,
+        max_connections: info.max_connections || null,
+        allowed_updates: info.allowed_updates || []
+      }});
+    }
+    return respond({ ok: true, telegram_ok: true, description: data.description || "Webhook configured" });
+  } catch {
+    return respond({ ok: false, error: "telegram_api_unavailable" }, 502);
+  }
+}
+
 function authorized(request, env) {
   if (!env.ADMIN_API_KEY) return false;
-  return constantTimeEqual((request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""), env.ADMIN_API_KEY);
+  return constantTimeEqual((request.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, ""), env.ADMIN_API_KEY);
 }
 function constantTimeEqual(a, b) {
   if (!a || !b || a.length !== b.length) return false;
