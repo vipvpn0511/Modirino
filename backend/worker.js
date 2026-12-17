@@ -1,17 +1,17 @@
-const json = (data, status = 200) => new Response(JSON.stringify(data), {
+const json = (data, status = 200, env = {}) => new Response(JSON.stringify(data), {
   status,
-  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env) }
 });
 const id = () => crypto.randomUUID();
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
+    const url = new URL(request.url);\n    const respond = (data, status = 200) => json(data, status, env);
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders(env) });
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return json({ ok: true, service: "modirino-api", version: "0.1.0", database_bound: Boolean(env.DB) });
+      return respond({ ok: true, service: "modirino-api", version: "0.1.0", database_bound: Boolean(env.DB) });
     }
     if (url.pathname === "/api/telegram/webhook" && request.method === "POST") {
       if (!env.DB || !env.BOT_WEBHOOK_SECRET || !env.BOT_TOKEN) return json({ ok: false, error: "service_not_configured" }, 503);
