@@ -1,0 +1,12 @@
+{
+  "name": "مدیرینو | مرکز مدیریت پیام‌ها",
+  "short_name": "مدیرینو",
+  "description": "مدیریت یکپارچه پیام‌های تلگرام شخصی و ربات",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0c0c",
+  "theme_color": "#10100e"
+}
