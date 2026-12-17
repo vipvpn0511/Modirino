@@ -5,7 +5,7 @@ compatibility_date = "2026-12-17"
 [[d1_databases]]
 binding = "DB"
 database_name = "modirino-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "d983fcce-e8e0-44de-96d3-35602f56ace7"
 
 [vars]
 ALLOWED_ORIGIN = "https://vipvpn0511.github.io"
