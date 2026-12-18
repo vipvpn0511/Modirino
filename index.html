@@ -316,7 +316,8 @@ function installKeywordRadar(){
  toggle.onchange=async function(){toggle.disabled=true;try{await call("/api/keyword-rules/config","POST",{enabled:toggle.checked})}catch(e){toggle.checked=!toggle.checked;alert(e.message)}finally{toggle.disabled=false}};
  form.onsubmit=async function(e){e.preventDefault();add.disabled=true;try{await call("/api/keyword-rules","POST",{keyword:keyword.value,category:category.value,priority:priority.value});keyword.value="";await loadRules()}catch(e){alert(e.message)}finally{add.disabled=false}};
 }
-\nfunction installSettingsPanel(){
+
+function installSettingsPanel(){
  var top=el("themeToggle")&&el("themeToggle").parentElement;if(!top||el("settingsBtn"))return;
  var btn=document.createElement("button");btn.id="settingsBtn";btn.type="button";btn.textContent="⚙ تنظیمات";
  top.insertBefore(btn,el("themeToggle"));
