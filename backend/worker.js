@@ -87,9 +87,13 @@ return respond({ ok: true, stored: true });
       if (!await authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       const archived = url.searchParams.get("archived") === "1" ? 1 : 0;
       const q = (url.searchParams.get("q") || "").trim().slice(0,100);
+      const unreadOnly = url.searchParams.get("unread") === "1";
+      const source = (url.searchParams.get("source") || "").slice(0,20);
       let sql = "SELECT id,source,peer_id,title,username,last_message_at,unread_count,is_archived FROM conversations WHERE is_archived=? ";
       const args = [archived];
       if (q) { sql += "AND (title LIKE ? OR username LIKE ? OR peer_id LIKE ?) "; args.push("%"+q+"%","%"+q+"%","%"+q+"%"); }
+      if (unreadOnly) sql += "AND unread_count>0 ";
+      if (source === "bot") sql += "AND source='bot' ";
       sql += "ORDER BY last_message_at DESC LIMIT 100";
       const { results } = await env.DB.prepare(sql).bind(...args).all();
       return respond({ ok: true, conversations: results });
@@ -145,6 +149,12 @@ return respond({ ok: true, stored: true });
       return respond({ok:true,events:results});
     }
 
+    if (url.pathname === "/api/reports/performance" && request.method === "GET") {
+      const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
+      const {results}=await env.DB.prepare("SELECT actor_id,actor_label,COUNT(*) AS sent_count,MAX(created_at) AS last_activity FROM audit_logs WHERE action='message.sent' GROUP BY actor_id,actor_label ORDER BY sent_count DESC LIMIT 50").all();
+      return respond({ok:true,operators:results});
+    }
+
     if (url.pathname === "/api/stats" && request.method === "GET") {
       if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
       if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
@@ -169,6 +179,41 @@ return respond({ ok: true, stored: true });
       await audit(env,actor,data.archived?"conversation.archive":"conversation.restore",data.conversation_id,{});
       return respond({ok:true});
     }
+    if (url.pathname === "/api/messages/send-media" && request.method === "POST") {
+      if (!env.DB || !env.BOT_TOKEN) return respond({ok:false,error:"service_not_configured"},503);
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      if(actor.role==="viewer") return respond({ok:false,error:"forbidden"},403);
+      const form=await request.formData();
+      const conversationId=String(form.get("conversation_id")||"");
+      const file=form.get("file");
+      const caption=String(form.get("caption")||"").slice(0,1024);
+      if(!conversationId || conversationId.length>200 || !(file instanceof File)) return respond({ok:false,error:"file_required"},400);
+      if(file.size===0 || file.size>20*1024*1024) return respond({ok:false,error:"file_size_invalid",max_bytes:20*1024*1024},413);
+      const conv=await env.DB.prepare("SELECT id,source,peer_id FROM conversations WHERE id=?").bind(conversationId).first();
+      if(!conv) return respond({ok:false,error:"conversation_not_found"},404);
+      if(conv.source!=="bot") return respond({ok:false,error:"unsupported_source"},409);
+      const mime=file.type||"application/octet-stream";
+      const mediaType=mime.startsWith("image/")?"photo":mime.startsWith("video/")?"video":"document";
+      const method=mediaType==="photo"?"sendPhoto":mediaType==="video"?"sendVideo":"sendDocument";
+      const field=mediaType==="photo"?"photo":mediaType==="video"?"video":"document";
+      try {
+        const tgForm=new FormData(); tgForm.set("chat_id",conv.peer_id); tgForm.set(field,file,file.name||"upload");
+        if(caption) tgForm.set("caption",caption);
+        const tg=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",body:tgForm});
+        const result=await tg.json();
+        if(!tg.ok || !result.ok) return respond({ok:false,error:"telegram_send_failed",description:result.description||"Telegram API error"},502);
+        const msg=result.result, sentAt=new Date((msg.date||Math.floor(Date.now()/1000))*1000).toISOString();
+        const tgMedia=msg.photo?.at(-1)||msg.video||msg.document;
+        if(!tgMedia?.file_id) return respond({ok:false,error:"telegram_media_metadata_missing"},502);
+        const messageId=id(), externalId=String(msg.message_id);
+        await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'out',?,?,?)").bind(messageId,conv.id,externalId,"مدیرینو",caption||"["+mediaType+"]",sentAt).run();
+        await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(messageId,mediaType,tgMedia.file_id,file.name||null,mime,file.size).run();
+        await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(sentAt,conv.id).run();
+        await audit(env,actor,"message.media_sent",conv.id,{media_type:mediaType,file_name:file.name||null});
+        return respond({ok:true,sent:true,message_id:msg.message_id});
+      } catch { return respond({ok:false,error:"telegram_or_storage_unavailable"},502); }
+    }
+
     if (url.pathname === "/api/messages/send" && request.method === "POST") {
       if (!env.DB || !env.BOT_TOKEN) return respond({ok:false,error:"service_not_configured"},503);
       const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
