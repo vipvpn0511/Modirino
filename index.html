@@ -133,6 +133,7 @@
 
   
 /* Minimal inbox redesign */
+.message-sender{display:block;font-size:10px;font-weight:700;color:#9ccfff;margin-bottom:4px}.profile-details{display:grid;grid-template-columns:1fr 1fr;gap:8px}.profile-row{display:flex;flex-direction:column;gap:4px;background:var(--surface-soft);border:1px solid var(--line);border-radius:11px;padding:10px}.profile-row span{font-size:10px;color:var(--muted)}.profile-row b{font-size:12px;overflow-wrap:anywhere}.profile-history{margin-top:12px;line-height:2}.chathead{gap:10px}.chathead>div{min-width:0}.chathead #chatMeta{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 :root{--accent:#5bb7ff}
 .app{max-width:1500px!important;padding:14px clamp(10px,2vw,26px)!important}
 .topbar{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:10px 2px 15px!important}
@@ -205,8 +206,8 @@ async function registerPasskey(){var btn=el("passkeyBtn");if(!window.isSecureCon
 async function refresh(silent){try{var s=await call("/api/stats");var unreadNow=Number(s.stats.unread||0);el("unread").textContent=fa(unreadNow);el("count").textContent=fa(s.stats.conversations);el("total").textContent=fa(s.stats.messages);lastUnread=unreadNow;await loadList();el("status").textContent="● متصل"}catch(e){el("status").textContent="● قطع ارتباط";if(!silent)alert(e.message)}}
 async function loadList(){var q=el("search").value.trim();var d=await call("/api/conversations?archived="+(archived?"1":"0")+"&q="+encodeURIComponent(q)+"&unread="+(el("unreadFilter").checked?"1":"0")+"&source="+encodeURIComponent(el("sourceFilter").value));list=d.conversations||[];renderList()}
 function renderList(){var box=el("items");box.textContent="";if(!list.length){var empty=document.createElement("div");empty.className="empty";empty.textContent=archived?"بایگانی خالی است.":"هنوز پیامی دریافت نشده؛ به ربات پیام بده.";box.appendChild(empty);return}list.forEach(function(c){var b=document.createElement("button");b.className="conv"+(selected&&selected.id===c.id?" active":"");var name=document.createElement("b");name.textContent=c.title||c.peer_id;var small=document.createElement("small");small.textContent=(c.username?"@"+c.username+" · ":"")+"شناسه: "+c.peer_id;var top=document.createElement("span");top.appendChild(name);if(c.unread_count){var badge=document.createElement("span");badge.className="unread";badge.textContent=fa(c.unread_count)+" جدید";top.appendChild(badge)}b.append(top,small);b.onclick=function(){choose(c)};box.appendChild(b)})}
-async function choose(c){selected=c;renderList();el("chatTitle").textContent=c.title||c.peer_id;el("chatMeta").textContent=(c.username?"@"+c.username+" · ":"")+"شناسه تلگرام: "+c.peer_id;el("reply").disabled=c.source!=="bot";el("send").disabled=c.source!=="bot";el("attachBtn").disabled=c.source!=="bot";el("archive").disabled=false;el("archive").textContent=archived?"بازگردانی":"بایگانی";await loadMessages();if(c.unread_count){await call("/api/conversations/read","POST",{conversation_id:c.id});c.unread_count=0;refresh(true)}}
-async function loadMessages(){if(!selected)return;var d=await call("/api/messages?conversation_id="+encodeURIComponent(selected.id));var box=el("messages");box.textContent="";if(!d.messages.length){var e=document.createElement("div");e.className="empty";e.textContent="هنوز پیامی در این گفتگو نیست.";box.appendChild(e);return}d.messages.forEach(function(m){var b=document.createElement("div");b.className="bubble"+(m.direction==="out"?" out":"");var t=document.createElement("div");t.textContent=m.body||"";b.appendChild(t);if(m.media_type){var file=document.createElement("button");file.className="btn secondary";file.textContent="نمایش / دریافت "+(m.file_name||m.media_type);file.onclick=async function(){file.disabled=true;try{var r=await fetch(API+"/api/media/"+encodeURIComponent(m.id),{headers:{"Authorization":"Bearer "+token}});if(!r.ok)throw Error("دریافت فایل ناموفق بود");var blob=await r.blob(),obj=URL.createObjectURL(blob);if((m.mime_type||"").startsWith("image/")){var img=document.createElement("img");img.src=obj;img.style.maxWidth="100%";img.style.borderRadius="10px";b.insertBefore(img,file)}else{var a=document.createElement("a");a.href=obj;a.download=m.file_name||"telegram-file";a.textContent="دانلود فایل";a.style.display="block";a.style.color="#e2c47d";b.insertBefore(a,file)}}catch(e){alert(e.message)}finally{file.disabled=false}};b.appendChild(file)}var time=document.createElement("time");time.textContent=(m.direction==="out"?"ارسالی":"دریافتی")+" · "+new Date(m.sent_at).toLocaleString("fa-IR");b.append(time);box.appendChild(b)});box.scrollTop=box.scrollHeight}
+async function choose(c){selected=c;renderList();el("chatTitle").textContent=c.title||c.peer_id;el("chatMeta").textContent=(c.username?"@"+c.username+" · ":"")+"شناسه تلگرام: "+c.peer_id;var profileBtn=el("contactProfileBtn");if(!profileBtn){profileBtn=document.createElement("button");profileBtn.id="contactProfileBtn";profileBtn.className="mini-btn";profileBtn.textContent="پرونده مخاطب";el("chatMeta").parentElement.appendChild(profileBtn)}profileBtn.onclick=function(){showContactProfile(selected)};el("reply").disabled=c.source!=="bot";el("send").disabled=c.source!=="bot";el("attachBtn").disabled=c.source!=="bot";el("archive").disabled=false;el("archive").textContent=archived?"بازگردانی":"بایگانی";await loadMessages();if(c.unread_count){await call("/api/conversations/read","POST",{conversation_id:c.id});c.unread_count=0;refresh(true)}}
+async function loadMessages(){if(!selected)return;var d=await call("/api/messages?conversation_id="+encodeURIComponent(selected.id));var box=el("messages");box.textContent="";if(!d.messages.length){var e=document.createElement("div");e.className="empty";e.textContent="هنوز پیامی در این گفتگو نیست.";box.appendChild(e);return}d.messages.forEach(function(m){var b=document.createElement("div");b.className="bubble"+(m.direction==="out"?" out":"");var sender=document.createElement("small");sender.className="message-sender";sender.textContent=m.sender_name|| (m.direction==="out"?"مدیرینو":"مخاطب");b.appendChild(sender);var t=document.createElement("div");t.textContent=m.body||"";b.appendChild(t);if(m.media_type){var file=document.createElement("button");file.className="btn secondary";file.textContent="نمایش / دریافت "+(m.file_name||m.media_type);file.onclick=async function(){file.disabled=true;try{var r=await fetch(API+"/api/media/"+encodeURIComponent(m.id),{headers:{"Authorization":"Bearer "+token}});if(!r.ok)throw Error("دریافت فایل ناموفق بود");var blob=await r.blob(),obj=URL.createObjectURL(blob);if((m.mime_type||"").startsWith("image/")){var img=document.createElement("img");img.src=obj;img.style.maxWidth="100%";img.style.borderRadius="10px";b.insertBefore(img,file)}else{var a=document.createElement("a");a.href=obj;a.download=m.file_name||"telegram-file";a.textContent="دانلود فایل";a.style.display="block";a.style.color="#e2c47d";b.insertBefore(a,file)}}catch(e){alert(e.message)}finally{file.disabled=false}};b.appendChild(file)}var time=document.createElement("time");time.textContent=(m.direction==="out"?"ارسالی":"دریافتی")+" · "+new Date(m.sent_at).toLocaleString("fa-IR");b.append(time);box.appendChild(b)});box.scrollTop=box.scrollHeight}
 async function send(){if(!selected)return;var text=el("reply").value.trim();if(!text)return;el("send").disabled=true;try{await call("/api/messages/send","POST",{conversation_id:selected.id,text:text});el("reply").value="";await loadMessages();await refresh(true)}catch(e){alert(e.message)}finally{el("send").disabled=false}}
 async function archive(){if(!selected)return;try{await call("/api/conversations/archive","POST",{conversation_id:selected.id,archived:!archived});selected=null;el("chatTitle").textContent="یک گفتگو انتخاب کن";el("chatMeta").textContent="";el("messages").textContent="";el("reply").disabled=true;el("send").disabled=true;el("archive").disabled=true;await refresh(true)}catch(e){alert(e.message)}}
 async function loadAdminPanel(){el("adminPanel").classList.remove("hidden");try{var d=await call("/api/admins");el("adminItems").textContent="";(d.admins||[]).forEach(function(a){var row=document.createElement("div");row.style.padding="8px 0";row.textContent=a.label+" · "+a.role+" · "+(a.active?"فعال":"غیرفعال");if(a.active){var off=document.createElement("button");off.className="btn secondary";off.textContent="قطع دسترسی";off.style.marginRight="8px";off.onclick=async function(){if(confirm("دسترسی این ادمین قطع شود؟")){await fetch(API+"/api/admins/"+encodeURIComponent(a.id),{method:"DELETE",headers:{"Authorization":"Bearer "+token}});loadAdminPanel()}};row.appendChild(off)}el("adminItems").appendChild(row)})}catch(e){el("adminItems").textContent="این بخش فقط برای مالک اصلی فعال است."}try{var a=await call("/api/audit");el("auditItems").textContent="";(a.events||[]).forEach(function(x){var p=document.createElement("div");p.style.padding="5px 0";p.textContent=x.actor_label+" · "+x.action+" · "+new Date(x.created_at).toLocaleString("fa-IR");el("auditItems").appendChild(p)})}catch(e){el("auditItems").textContent="گزارش فعالیت در دسترس نیست."}try{var p=await call("/api/reports/performance");el("performanceItems").textContent="";if(!p.operators.length){el("performanceItems").textContent="هنوز پاسخی ثبت نشده است."}else p.operators.forEach(function(x){var row=document.createElement("div");row.style.padding="6px 0";row.textContent=x.actor_label+" · "+fa(x.sent_count)+" پاسخ · آخرین فعالیت: "+(x.last_activity?new Date(x.last_activity).toLocaleString("fa-IR"):"—");el("performanceItems").appendChild(row)})}catch(e){el("performanceItems").textContent="گزارش عملکرد فقط برای مالک و مدیر قابل مشاهده است."}}
@@ -252,17 +253,36 @@ var savedTheme="dark";try{savedTheme=localStorage.getItem("modirino-theme")||"da
 
 /* New-message bubble + clearer conversation identity + isolated settings */
 function prettyDate(v){if(!v)return "—";var d=new Date(v);if(isNaN(d.getTime()))return "—";return d.toLocaleDateString("fa-IR")+" · "+d.toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"})}
-function showIncomingBubble(n){
+function showIncomingBubble(conversation){
  var old=el("newMessageOrb");if(old)old.remove();
  var b=document.createElement("button");b.id="newMessageOrb";b.className="new-message-orb";
- var label=document.createElement("span");label.textContent="پیام جدید";
- var count=document.createElement("span");count.className="orb-count";count.textContent=fa(n);
- b.append(label,count);b.onclick=async function(){
-   var target=list.find(function(x){return Number(x.unread_count||0)>0})||list[0];
-   b.remove();if(target){await choose(target);if(window.matchMedia("(max-width:760px)").matches)el("messages").scrollIntoView({behavior:"smooth",block:"start"})}
- };
+ var label=document.createElement("span");label.style.display="grid";label.style.textAlign="right";
+ var who=document.createElement("b");who.textContent=conversation.title||conversation.username||conversation.peer_id||"مخاطب جدید";
+ var preview=document.createElement("small");preview.textContent=String(conversation.last_message_text||"پیام جدید دریافت شد").slice(0,72);preview.style.opacity=".88";
+ label.append(who,preview);
+ var count=document.createElement("span");count.className="orb-count";count.textContent=fa(conversation.unread_count||1);
+ b.append(label,count);b.onclick=async function(){b.remove();await choose(conversation);if(window.matchMedia("(max-width:760px)").matches)el("messages").scrollIntoView({behavior:"smooth",block:"start"})};
  document.body.appendChild(b);
 }
+function showContactProfile(c){
+ var old=el("contactProfileSheet");if(old)old.remove();
+ var sheet=document.createElement("div");sheet.id="contactProfileSheet";sheet.className="settings-sheet open";
+ var card=document.createElement("section");card.className="settings-card";
+ var head=document.createElement("div");head.className="settings-head";
+ var title=document.createElement("b");title.textContent="پرونده مخاطب";
+ var close=document.createElement("button");close.className="mini-btn";close.textContent="بستن";close.onclick=function(){sheet.remove()};
+ head.append(title,close);
+ var body=document.createElement("div");body.className="profile-details";
+ var fields=[["نام",c.title||"ثبت نشده"],["نام کاربری",c.username?"@"+c.username:"ندارد"],["شناسه تلگرام",c.peer_id||"—"],["منبع",c.source==="bot"?"ربات تلگرام":"حساب شخصی"],["آخرین پیام",prettyDate(c.last_message_at)],["وضعیت",Number(c.unread_count||0)?fa(c.unread_count)+" پیام خوانده‌نشده":"خوانده‌شده"]];
+ fields.forEach(function(pair){var row=document.createElement("div");row.className="profile-row";var k=document.createElement("span");k.textContent=pair[0];var v=document.createElement("b");v.textContent=pair[1];row.append(k,v);body.appendChild(row)});
+ var history=document.createElement("div");history.className="profile-history muted";history.textContent="در حال دریافت خلاصه سوابق پیام...";
+ card.append(head,body,history);sheet.appendChild(card);document.body.appendChild(sheet);
+ sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.remove()});
+ call("/api/messages?conversation_id="+encodeURIComponent(c.id)).then(function(d){
+   var msgs=d.messages||[];history.textContent="تعداد پیام‌های موجود: "+fa(msgs.length)+(msgs.length?" · اولین پیام: "+prettyDate(msgs[0].sent_at)+" · آخرین پیام: "+prettyDate(msgs[msgs.length-1].sent_at):" · هنوز سابقه‌ای ثبت نشده است.");
+ }).catch(function(e){history.textContent="دریافت سوابق ممکن نشد: "+e.message});
+}
+
 function installSettingsPanel(){
  var top=el("themeToggle")&&el("themeToggle").parentElement;if(!top||el("settingsBtn"))return;
  var btn=document.createElement("button");btn.id="settingsBtn";btn.type="button";btn.textContent="⚙ تنظیمات";
@@ -280,11 +300,14 @@ function installSettingsPanel(){
 }
 var previousUnread=null;
 var originalRefresh=refresh;
+var knownUnread={};
 refresh=async function(silent){
+ var before=knownUnread;
  await originalRefresh(silent);
- var current=Number((el("unread").textContent||"۰").replace(/[۰-۹]/g,function(d){return "۰۱۲۳۴۵۶۷۸۹".indexOf(d)}));
- if(previousUnread!==null&&current>previousUnread)showIncomingBubble(current-previousUnread);
- previousUnread=current;
+ var after={};list.forEach(function(c){after[c.id]=Number(c.unread_count||0)});
+ var incoming=list.filter(function(c){return after[c.id]>(before[c.id]||0)}).sort(function(a,b){return new Date(b.last_message_at||0)-new Date(a.last_message_at||0)});
+ if(incoming.length)showIncomingBubble(incoming[0]);
+ knownUnread=after;
 };
 var originalRenderList=renderList;
 renderList=function(){
@@ -303,6 +326,7 @@ renderList=function(){
    var previewLine=document.createElement("div");previewLine.className="previewline";
    var p=document.createElement("small");p.textContent=preview;
    var time=document.createElement("time");time.textContent=prettyDate(stamp);
+   p.textContent=(c.last_message_direction==="out"?"شما: ":"")+String(preview);
    previewLine.append(p,time);b.textContent="";b.append(line,previewLine);
  });
 };
