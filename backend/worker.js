@@ -18,7 +18,7 @@ export default {
       return new Response(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیرینو | راه‌اندازی تلگرام</title><style>body{margin:0;background:#101014;color:#f5f1e8;font:16px sans-serif;display:grid;place-items:center;min-height:100vh}.card{width:min(90%,420px);box-sizing:border-box;padding:26px;border:1px solid #6d5930;border-radius:22px;background:#1b1a1b}h2{color:#e6c477}input,button{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;margin:9px 0;font-size:15px}input{background:#101014;border:1px solid #555;color:white}button{background:#d6b66c;border:0;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bce6c5}</style><main class="card"><h2>مدیرینو | اتصال ربات</h2><p>کلید مدیریتی را وارد کن تا Webhook ربات ثبت شود. کلید فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="set">ثبت اتصال ربات</button><button id="check">بررسی وضعیت اتصال</button><pre id="out">آماده</pre><script>const out=document.getElementById('out'),key=document.getElementById('key');async function call(path,method){if(!key.value){out.textContent='ابتدا کلید مدیریتی را وارد کن.';return}out.textContent='در حال بررسی...';try{const r=await fetch(path,{method,headers:{'Authorization':'Bearer '+key.value}});const d=await r.json();out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent='خطا در ارتباط با سرور'}}document.getElementById('set').onclick=()=>call('/api/admin/telegram/set-webhook','POST');document.getElementById('check').onclick=()=>call('/api/admin/telegram/webhook-info','GET');</script></main></html>`, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return respond({ ok: true, service: "modirino-api", version: "0.6.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY) });
+      return respond({ ok: true, service: "modirino-api", version: "0.7.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY) });
     }
 
 
@@ -156,7 +156,27 @@ export default {
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
         try {
-          const pushResult=await sendPushToAll(env,{title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/"});
+          const config=await env.DB.prepare("SELECT enabled FROM keyword_config WHERE id=1").first();
+          let matched=[];
+          if(config?.enabled && (message.text || message.caption)) {
+            const normalized=normalizeKeyword(message.text||message.caption);
+            const active=await env.DB.prepare("SELECT id,keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
+            matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
+          }
+          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/"};
+          if(matched.length) {
+            const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
+            const words=[...new Set(matched.map(x=>x.keyword))];
+            const category=matched.sort((a,b)=>({high:3,normal:2,low:1}[b.priority]||2)-({high:3,normal:2,low:1}[a.priority]||2))[0].category;
+            let inserted={meta:{changes:0}};
+            if(saved) inserted=await env.DB.prepare("INSERT OR IGNORE INTO keyword_alerts(id,conversation_id,external_id,matched_keywords,category) VALUES(?,?,?,?,?)").bind(id(),conversationId,externalId,JSON.stringify(words),category).run();
+            if(inserted.meta?.changes!==0) {
+              const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
+              pushPayload={title:"🚨 "+(labels[category]||"هشدار کلمه کلیدی")+" · "+title,body:"کلمات: "+words.join("، ")+" | "+String(body).slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId)};
+              await audit(env,{id:"system",label:"رادار کلمات"},"keyword.match",conversationId,{keywords:words,category,external_id:externalId});
+            }
+          }
+          const pushResult=await sendPushToAll(env,pushPayload);
           await audit(env,{id:"system",label:"سیستم"},"push.delivery","telegram:"+peerId,pushResult);
         } catch(error) {
           await audit(env,{id:"system",label:"سیستم"},"push.delivery","telegram:"+peerId,{error:String(error?.message||error).slice(0,240)});
@@ -184,6 +204,43 @@ export default {
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM push_subscriptions").first();
       const {results}=await env.DB.prepare("SELECT details,created_at FROM audit_logs WHERE action='push.delivery' ORDER BY created_at DESC LIMIT 10").all();
       return respond({ok:true,subscriptions:Number(count?.total||0),recent:results||[]});
+    }
+
+
+    if (url.pathname === "/api/keyword-rules" && request.method === "GET") {
+      if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const config=await env.DB.prepare("SELECT enabled FROM keyword_config WHERE id=1").first();
+      const {results}=await env.DB.prepare("SELECT id,keyword,category,priority,enabled,created_at FROM keyword_rules ORDER BY category,keyword").all();
+      return respond({ok:true,enabled:Boolean(config?.enabled),rules:results||[]});
+    }
+    if (url.pathname === "/api/keyword-rules" && request.method === "POST") {
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const data=await safeJson(request);
+      const keyword=String(data?.keyword||"").trim().slice(0,60);
+      const category=String(data?.category||"support");
+      const priority=String(data?.priority||"normal");
+      if(!keyword || !["renewal","purchase","support","outage","price","other"].includes(category) || !["low","normal","high"].includes(priority)) return respond({ok:false,error:"invalid_rule"},400);
+      const normalized=normalizeKeyword(keyword);
+      if(!normalized) return respond({ok:false,error:"invalid_keyword"},400);
+      const existing=await env.DB.prepare("SELECT id FROM keyword_rules WHERE lower(keyword)=lower(?) AND category=?").bind(keyword,category).first();
+      const ruleId=existing?.id||id();
+      await env.DB.prepare("INSERT INTO keyword_rules(id,keyword,category,priority,enabled) VALUES(?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET keyword=excluded.keyword,category=excluded.category,priority=excluded.priority,enabled=1").bind(ruleId,keyword,category,priority).run();
+      await audit(env,actor,"keyword.rule.save",ruleId,{keyword,category,priority});
+      return respond({ok:true,id:ruleId});
+    }
+    if (url.pathname.startsWith("/api/keyword-rules/") && request.method === "DELETE") {
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const ruleId=decodeURIComponent(url.pathname.split("/").pop());
+      await env.DB.prepare("DELETE FROM keyword_rules WHERE id=?").bind(ruleId).run();
+      await audit(env,actor,"keyword.rule.delete",ruleId,{});
+      return respond({ok:true,deleted:true});
+    }
+    if (url.pathname === "/api/keyword-rules/config" && request.method === "POST") {
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const data=await safeJson(request);
+      await env.DB.prepare("UPDATE keyword_config SET enabled=? WHERE id=1").bind(data?.enabled?1:0).run();
+      await audit(env,actor,"keyword.radar.toggle","global",{enabled:Boolean(data?.enabled)});
+      return respond({ok:true,enabled:Boolean(data?.enabled)});
     }
 
     if (url.pathname === "/api/conversations" && request.method === "GET") {
@@ -448,6 +505,18 @@ async function sendPushToAll(env,payload) {
   return report;
 }
 
+function normalizeKeyword(value) {
+  return String(value||"").normalize("NFKC").replace(/[يى]/g,"ی").replace(/ك/g,"ک").replace(/[\u200c\u200d\u200e\u200f\ufeff]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+}
+function keywordMatches(text,keyword) {
+  if(!text||!keyword) return false;
+  if(/^[a-z0-9 _.-]+$/i.test(keyword)) {
+    const escaped=keyword.replace(/[.*+?^${}()|[\]\\]/g,"\\async function safeJson(request) {").replace(/\s+/g,"\\s+");
+    return new RegExp("(^|[^a-z0-9])"+escaped+"($|[^a-z0-9])","i").test(text);
+  }
+  return text.includes(keyword);
+}
+
 async function safeJson(request) { try { return await request.json(); } catch { return null; } }
 
 let schemaReady;
@@ -462,6 +531,12 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id,active)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY,challenge TEXT NOT NULL,purpose TEXT NOT NULL,user_id TEXT NOT NULL,expires_at TEXT NOT NULL)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY,admin_id TEXT NOT NULL,expires_at TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_config (id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL DEFAULT 1)").run();
+    await env.DB.prepare("INSERT OR IGNORE INTO keyword_config(id,enabled) VALUES(1,1)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_rules (id TEXT PRIMARY KEY,keyword TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(keyword,category))").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_alerts (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
+    const defaults=[["تمدید","renewal","high"],["فیلترشکن","renewal","high"],["vpn","renewal","high"],["خرید","purchase","normal"],["قیمت","price","normal"],["اشتراک","renewal","high"],["اتصال","support","normal"],["قطعی","outage","high"],["حجم","support","normal"],["سرور","support","normal"],["خرید اکانت","purchase","high"]];
+    for(const [keyword,category,priority] of defaults) await env.DB.prepare("INSERT OR IGNORE INTO keyword_rules(id,keyword,category,priority,enabled) VALUES(?,?,?,?,1)").bind("kw-"+keyword.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g,"-")+"-"+category,keyword,category,priority).run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)").run();
   })();
   return schemaReady;
