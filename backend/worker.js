@@ -511,7 +511,13 @@ function normalizeKeyword(value) {
 function keywordMatches(text,keyword) {
   if(!text||!keyword) return false;
   if(/^[a-z0-9 _.-]+$/i.test(keyword)) {
-    const escaped=keyword.replace(/[.*+?^${}()|[\]\\]/g,"\\async function safeJson(request) {").replace(/\s+/g,"\\s+");
+    const escaped=keyword.replace(/[.*+?^$|(){}[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+");
+    return new RegExp("(^|[^a-z0-9])"+escaped+"($|[^a-z0-9])","i").test(text);
+  }
+  return text.includes(keyword);
+}
+
+async function safeJson(request) {").replace(/\s+/g,"\\s+");
     return new RegExp("(^|[^a-z0-9])"+escaped+"($|[^a-z0-9])","i").test(text);
   }
   return text.includes(keyword);
