@@ -57,6 +57,8 @@
     @media(max-width:760px){.topbar>div:last-child{flex-wrap:wrap;justify-content:flex-end}.theme-toggle{padding:8px 10px}}
 
   
+    .radar-switch{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:13px;margin:12px 0;color:var(--white)}.radar-switch input{accent-color:#278cf0;width:18px;height:18px}.radar-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.radar-form input,.radar-form select{min-width:0;background:rgba(5,14,29,.72);color:var(--white);border:1px solid var(--line);border-radius:11px;padding:11px;font:inherit}.radar-form input{grid-column:1/-1}.radar-form button{grid-column:1/-1}.radar-rules{display:grid;gap:7px;max-height:42vh;overflow:auto}.radar-rule{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft)}.radar-rule b,.radar-rule small{display:block}.radar-rule small{font-size:10px;color:var(--muted);margin-top:3px}@media(max-width:520px){.radar-form{grid-template-columns:1fr 1fr}.radar-form input,.radar-form button{grid-column:1/-1}}
+
     /* Chatwoot-inspired usability refinement */
     :root{--accent:#278cf0;--surface:rgba(15,29,50,.84);--surface-soft:rgba(23,42,68,.68);--line:rgba(145,181,222,.19);--muted:#a7b8cf}
     body{background:radial-gradient(ellipse at 75% -8%,rgba(36,126,218,.18),transparent 34%),linear-gradient(160deg,#081222 0%,#0a1628 52%,#091321 100%)}
@@ -283,7 +285,32 @@ function showContactProfile(c){
  }).catch(function(e){history.textContent="دریافت سوابق ممکن نشد: "+e.message});
 }
 
-function installSettingsPanel(){
+
+function installKeywordRadar(){
+ var trigger=document.createElement("button");trigger.type="button";trigger.className="btn secondary";trigger.textContent="◈ رادار کلمات کلیدی";
+ var sheet=document.createElement("div");sheet.className="settings-sheet";sheet.id="keywordRadarSheet";
+ var card=document.createElement("section");card.className="settings-card";
+ var head=document.createElement("div");head.className="settings-head";
+ var title=document.createElement("b");title.textContent="رادار کلمات کلیدی";
+ var close=document.createElement("button");close.className="mini-btn";close.textContent="بستن";close.onclick=function(){sheet.classList.remove("open")};
+ head.append(title,close);
+ var desc=document.createElement("p");desc.className="muted";desc.textContent="پیام‌های ورودی همه مخاطبان بررسی می‌شوند؛ حتی وقتی برنامه بسته است.";
+ var status=document.createElement("label");status.className="radar-switch";var toggle=document.createElement("input");toggle.type="checkbox";var statusText=document.createElement("span");statusText.textContent="فعال‌سازی رادار";status.append(toggle,statusText);
+ var form=document.createElement("form");form.className="radar-form";
+ var keyword=document.createElement("input");keyword.placeholder="کلمه یا عبارت؛ مثل تمدید یا VPN";keyword.maxLength=60;keyword.required=true;
+ var category=document.createElement("select");[["renewal","تمدید / اشتراک"],["purchase","خرید"],["support","پشتیبانی"],["outage","قطعی"],["price","قیمت"],["other","سایر"]].forEach(function(x){var o=document.createElement("option");o.value=x[0];o.textContent=x[1];category.appendChild(o)});
+ var priority=document.createElement("select");[["normal","عادی"],["high","مهم"],["low","کم‌اهمیت"]].forEach(function(x){var o=document.createElement("option");o.value=x[0];o.textContent=x[1];priority.appendChild(o)});
+ var add=document.createElement("button");add.className="btn";add.textContent="افزودن کلمه";form.append(keyword,category,priority,add);
+ var listBox=document.createElement("div");listBox.className="radar-rules";
+ card.append(head,desc,status,form,listBox);sheet.appendChild(card);document.body.appendChild(sheet);
+ var wrap=el("settingsSheet");if(wrap){var grid=wrap.querySelector(".settings-grid");if(grid)grid.appendChild(trigger)}
+ trigger.onclick=function(){sheet.classList.add("open");loadRules()};
+ sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.classList.remove("open")});
+ async function loadRules(){listBox.textContent="در حال دریافت تنظیمات...";try{var d=await call("/api/keyword-rules");toggle.checked=!!d.enabled;listBox.textContent="";(d.rules||[]).forEach(function(r){var row=document.createElement("div");row.className="radar-rule";var info=document.createElement("div");var name=document.createElement("b");name.textContent=r.keyword;var meta=document.createElement("small");meta.textContent=({renewal:"تمدید",purchase:"خرید",support:"پشتیبانی",outage:"قطعی",price:"قیمت",other:"سایر"}[r.category]||r.category)+" · "+({high:"مهم",normal:"عادی",low:"کم‌اهمیت"}[r.priority]||"عادی");info.append(name,meta);var del=document.createElement("button");del.className="mini-btn";del.textContent="حذف";del.onclick=async function(){if(!confirm("این کلمه حذف شود؟"))return;try{await call("/api/keyword-rules/"+encodeURIComponent(r.id),"DELETE");await loadRules()}catch(e){alert(e.message)}};row.append(info,del);listBox.appendChild(row)});if(!(d.rules||[]).length)listBox.textContent="هنوز کلمه‌ای ثبت نشده است."}catch(e){listBox.textContent="خطا: "+e.message}}
+ toggle.onchange=async function(){toggle.disabled=true;try{await call("/api/keyword-rules/config","POST",{enabled:toggle.checked})}catch(e){toggle.checked=!toggle.checked;alert(e.message)}finally{toggle.disabled=false}};
+ form.onsubmit=async function(e){e.preventDefault();add.disabled=true;try{await call("/api/keyword-rules","POST",{keyword:keyword.value,category:category.value,priority:priority.value});keyword.value="";await loadRules()}catch(e){alert(e.message)}finally{add.disabled=false}};
+}
+\nfunction installSettingsPanel(){
  var top=el("themeToggle")&&el("themeToggle").parentElement;if(!top||el("settingsBtn"))return;
  var btn=document.createElement("button");btn.id="settingsBtn";btn.type="button";btn.textContent="⚙ تنظیمات";
  top.insertBefore(btn,el("themeToggle"));
@@ -330,7 +357,7 @@ renderList=function(){
    previewLine.append(p,time);b.textContent="";b.append(line,previewLine);
  });
 };
-installSettingsPanel();
+installSettingsPanel();\ninstallKeywordRadar();
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(function(){});
 })();
