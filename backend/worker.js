@@ -283,9 +283,9 @@ async function telegramAdminCall(env, method, body, respond) {
 }
 
 
-const VAPID_PUBLIC_KEY = "BCQM8WycttVCknfYXVqONqONQu5n9WdqvloVQ7T2AQsYErFmcXINmwHmlBHnJAECE_JLsGyLzHsorxUH4_Asjpo";
-const VAPID_X = "JAzxbJy21UKSd9hdWo42o41C7mf1Z2q-WhVDtPYBCxg";
-const VAPID_Y = "ErFmcXINmwHmlBHnJAECE_JLsGyLzHsorxUH4_Asjpo";
+const VAPID_PUBLIC_KEY = "BC9zEvsQaRxt3N9xp7llA8tsti6NsITK5ORCoFn7BAfgY87-9t6B9WqrQkjc2MMWRQrMzPjn9BD-01A_h7TeUnM";
+const VAPID_X = "L3MS-xBpHG3c33GnuWUDy2y2Lo2whMrk5EKgWfsEB-A";
+const VAPID_Y = "Y87-9t6B9WqrQkjc2MMWRQrMzPjn9BD-01A_h7TeUnM";
 const te = new TextEncoder();
 function b64uToBytes(value) { const s=value.replace(/-/g,"+").replace(/_/g,"/"); const raw=atob(s+"=".repeat((4-s.length%4)%4)); return Uint8Array.from(raw,c=>c.charCodeAt(0)); }
 function bytesToB64u(bytes) { let raw=""; for(const b of bytes) raw+=String.fromCharCode(b); return btoa(raw).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_"); }
@@ -311,7 +311,7 @@ async function encryptWebPush(payload,p256dh,auth) {
   const rs=new Uint8Array([0,0,16,0]);
   return concatBytes(salt,rs,new Uint8Array([localPub.length]),localPub,encrypted);
 }
-async function createVapidJwt(endpoint,env) {
+async async function createVapidJwt(endpoint,env) {
   if(!env.VAPID_PRIVATE_KEY) throw new Error("VAPID_PRIVATE_KEY missing");
   const aud=new URL(endpoint).origin, now=Math.floor(Date.now()/1000);
   const header=bytesToB64u(te.encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
