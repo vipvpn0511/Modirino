@@ -10,6 +10,7 @@ on:
       - "package.json"
       - "capacitor.config.json"
       - "google-services.json"
+      - "native-bridge.js"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
@@ -51,6 +52,7 @@ jobs:
         run: |
           mkdir -p www
           cp index.html manifest.webmanifest sw.js www/
+          npx esbuild native-bridge.js --bundle --format=iife --outfile=www/native-bridge.js
 
       - name: Generate Android project
         run: npx cap add android
