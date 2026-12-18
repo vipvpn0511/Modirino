@@ -18,7 +18,7 @@ export default {
       return new Response(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیرینو | راه‌اندازی تلگرام</title><style>body{margin:0;background:#101014;color:#f5f1e8;font:16px sans-serif;display:grid;place-items:center;min-height:100vh}.card{width:min(90%,420px);box-sizing:border-box;padding:26px;border:1px solid #6d5930;border-radius:22px;background:#1b1a1b}h2{color:#e6c477}input,button{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;margin:9px 0;font-size:15px}input{background:#101014;border:1px solid #555;color:white}button{background:#d6b66c;border:0;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bce6c5}</style><main class="card"><h2>مدیرینو | اتصال ربات</h2><p>کلید مدیریتی را وارد کن تا Webhook ربات ثبت شود. کلید فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="set">ثبت اتصال ربات</button><button id="check">بررسی وضعیت اتصال</button><pre id="out">آماده</pre><script>const out=document.getElementById('out'),key=document.getElementById('key');async function call(path,method){if(!key.value){out.textContent='ابتدا کلید مدیریتی را وارد کن.';return}out.textContent='در حال بررسی...';try{const r=await fetch(path,{method,headers:{'Authorization':'Bearer '+key.value}});const d=await r.json();out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent='خطا در ارتباط با سرور'}}document.getElementById('set').onclick=()=>call('/api/admin/telegram/set-webhook','POST');document.getElementById('check').onclick=()=>call('/api/admin/telegram/webhook-info','GET');</script></main></html>`, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return respond({ ok: true, service: "modirino-api", version: "0.5.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY) });
+      return respond({ ok: true, service: "modirino-api", version: "0.6.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY) });
     }
 
 
@@ -33,8 +33,8 @@ export default {
       const options=await generateRegistrationOptions({
         rpName:"مدیرینو",rpID:"vipvpn0511.github.io",
         userID:new TextEncoder().encode(actor.id),userName:"owner@modirino",userDisplayName:"مالک مدیرینو",
-        attestationType:"none",userVerification:"preferred",
-        authenticatorSelection:{residentKey:"required",userVerification:"preferred"},
+        attestationType:"none",userVerification:"preferred",supportedAlgorithmIDs:[-7,-257],
+        authenticatorSelection:{residentKey:"required",userVerification:"preferred",authenticatorAttachment:"platform"},
         excludeCredentials:(existing.results||[]).map(x=>({id:x.credential_id,transports:JSON.parse(x.transports||"[]")}))
       });
       const challengeId=id();
