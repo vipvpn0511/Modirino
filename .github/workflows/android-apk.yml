@@ -63,6 +63,23 @@ jobs:
           mkdir -p android/app
           cp google-services.json android/app/google-services.json
 
+      - name: Configure Firebase Gradle plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("android")
+          project = root / "build.gradle"
+          app = root / "app" / "build.gradle"
+          p = project.read_text()
+          if "com.google.gms:google-services" not in p:
+              p = p.replace("dependencies {", "dependencies {\\n        classpath 'com.google.gms:google-services:4.4.2'", 1)
+          project.write_text(p)
+          a = app.read_text()
+          if "com.google.gms.google-services" not in a:
+              a += "\\napply plugin: 'com.google.gms.google-services'\\n"
+          app.write_text(a)
+          PY
+
       - name: Sync Android project
         run: npx cap sync android
 
