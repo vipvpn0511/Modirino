@@ -131,7 +131,47 @@
     }
     @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
-  </style>
+  
+/* Minimal inbox redesign */
+:root{--accent:#5bb7ff}
+.app{max-width:1500px!important;padding:14px clamp(10px,2vw,26px)!important}
+.topbar{border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:10px 2px 15px!important}
+.stats{display:none!important}
+.workspace{grid-template-columns:minmax(290px,370px) minmax(0,1fr)!important;gap:12px!important}
+.panel{border-radius:16px!important;box-shadow:none!important}
+.list{min-height:calc(100vh - 105px)!important;padding:13px!important}
+.items{max-height:calc(100vh - 280px)!important}
+.conv{display:block;min-height:76px;padding:12px 12px 10px 14px!important;margin:0 0 5px!important;border-radius:13px!important;text-align:right}
+.conv .personline{display:flex;align-items:center;gap:10px}
+.conv .avatar{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#245b88,#142d4b);color:#d8efff;font-weight:800}
+.conv .personcopy{min-width:0;flex:1}
+.conv .personcopy b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conv .previewline{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}
+.conv .previewline small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:78%;margin:0;color:var(--muted)}
+.conv time{font-size:10px;color:var(--muted);white-space:nowrap}
+.chat{min-height:calc(100vh - 105px)!important}
+.messages{max-height:none!important;min-height:60vh!important}
+.chathead{background:transparent!important}
+.new-message-orb{position:fixed;z-index:50;bottom:24px;left:24px;border:1px solid #8bd1ff88;background:linear-gradient(145deg,#168ee9,#0758a8);color:white;border-radius:999px;padding:13px 18px;box-shadow:0 12px 38px #007bff55;display:flex;align-items:center;gap:10px;font:600 13px Vazirmatn, sans-serif;cursor:pointer;animation:orb-in .28s ease-out}
+.new-message-orb .orb-count{background:#fff;color:#0758a8;border-radius:30px;min-width:22px;height:22px;display:grid;place-items:center;padding:0 5px;font-weight:800}
+@keyframes orb-in{from{transform:translateY(14px) scale(.92);opacity:0}to{transform:none;opacity:1}}
+.settings-sheet{position:fixed;inset:0;z-index:70;background:#020916aa;backdrop-filter:blur(8px);display:none;align-items:flex-end;justify-content:center;padding:14px}
+.settings-sheet.open{display:flex}
+.settings-card{width:min(560px,100%);max-height:82vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:0 24px 80px #0008}
+.settings-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.settings-grid>button{min-height:52px}
+#settingsBtn{border:1px solid var(--line);background:var(--panel2);color:var(--white);border-radius:12px;padding:9px 13px;cursor:pointer}
+html[data-theme="light"] .new-message-orb{color:#fff}
+@media(max-width:760px){
+ .app{padding:9px!important}.workspace{grid-template-columns:1fr!important}
+ .list{min-height:0!important}.items{max-height:34vh!important}
+ .chat{min-height:58vh!important}.messages{min-height:42vh!important;max-height:54vh!important}
+ .new-message-orb{bottom:16px;left:14px;padding:11px 14px}
+ .settings-grid{grid-template-columns:1fr}
+}
+
+</style>
 </head>
 <body>
 <section class="login-wrap" id="login"><div class="login-card"><div class="brand"><div class="logo">م</div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">مرکز مدیریت پیام‌های تلگرام</div></div></div><h2 style="font-size:17px">ورود امن مدیر</h2><p class="muted" style="line-height:2">کلید مدیریتی Worker را وارد کن. کلید فقط تا زمان باز بودن همین صفحه در حافظه نگهداری می‌شود و در مرورگر ذخیره نخواهد شد.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="loginBtn" style="width:100%;margin-top:12px">ورود با رمز پنل</button><button id="loginThemeToggle" class="theme-toggle" type="button" style="width:100%;margin-top:9px">☀️ تغییر به حالت روشن</button><button id="passkeyLoginBtn" class="btn secondary" type="button" style="width:100%;margin-top:9px">ورود با اثر انگشت / قفل گوشی</button><div class="err" id="loginErr"></div></div></section>
@@ -208,6 +248,65 @@ function applyTheme(mode){var light=mode==="light";document.documentElement.setA
 function toggleTheme(){var next=document.documentElement.getAttribute("data-theme")==="light"?"dark":"light";try{localStorage.setItem("modirino-theme",next)}catch(e){}applyTheme(next)}
 var savedTheme="dark";try{savedTheme=localStorage.getItem("modirino-theme")||"dark"}catch(e){}applyTheme(savedTheme);
 ["themeToggle","loginThemeToggle"].forEach(function(id){var b=el(id);if(b)b.addEventListener("click",toggleTheme)});
+
+
+/* New-message bubble + clearer conversation identity + isolated settings */
+function prettyDate(v){if(!v)return "—";var d=new Date(v);if(isNaN(d.getTime()))return "—";return d.toLocaleDateString("fa-IR")+" · "+d.toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"})}
+function showIncomingBubble(n){
+ var old=el("newMessageOrb");if(old)old.remove();
+ var b=document.createElement("button");b.id="newMessageOrb";b.className="new-message-orb";
+ var label=document.createElement("span");label.textContent="پیام جدید";
+ var count=document.createElement("span");count.className="orb-count";count.textContent=fa(n);
+ b.append(label,count);b.onclick=async function(){
+   var target=list.find(function(x){return Number(x.unread_count||0)>0})||list[0];
+   b.remove();if(target){await choose(target);if(window.matchMedia("(max-width:760px)").matches)el("messages").scrollIntoView({behavior:"smooth",block:"start"})}
+ };
+ document.body.appendChild(b);
+}
+function installSettingsPanel(){
+ var top=el("themeToggle")&&el("themeToggle").parentElement;if(!top||el("settingsBtn"))return;
+ var btn=document.createElement("button");btn.id="settingsBtn";btn.type="button";btn.textContent="⚙ تنظیمات";
+ top.insertBefore(btn,el("themeToggle"));
+ var sheet=document.createElement("div");sheet.className="settings-sheet";sheet.id="settingsSheet";
+ var card=document.createElement("section");card.className="settings-card";
+ var head=document.createElement("div");head.className="settings-head";
+ var title=document.createElement("b");title.textContent="تنظیمات مدیرینو";
+ var close=document.createElement("button");close.className="mini-btn";close.textContent="بستن";close.onclick=function(){sheet.classList.remove("open")};
+ head.append(title,close);var desc=document.createElement("p");desc.className="muted";desc.textContent="مدیریت ظاهر، اعلان‌ها و امنیت در یک فضای جداگانه.";
+ var grid=document.createElement("div");grid.className="settings-grid";
+ ["themeToggle","adminsBtn","notifyBtn","passkeyBtn","logout"].forEach(function(id){var x=el(id);if(x){x.classList.add("btn","secondary");grid.appendChild(x)}});
+ card.append(head,desc,grid);sheet.appendChild(card);document.body.appendChild(sheet);
+ btn.onclick=function(){sheet.classList.add("open")};sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.classList.remove("open")});
+}
+var previousUnread=null;
+var originalRefresh=refresh;
+refresh=async function(silent){
+ await originalRefresh(silent);
+ var current=Number((el("unread").textContent||"۰").replace(/[۰-۹]/g,function(d){return "۰۱۲۳۴۵۶۷۸۹".indexOf(d)}));
+ if(previousUnread!==null&&current>previousUnread)showIncomingBubble(current-previousUnread);
+ previousUnread=current;
+};
+var originalRenderList=renderList;
+renderList=function(){
+ originalRenderList();
+ Array.prototype.forEach.call(el("items").querySelectorAll(".conv"),function(b,i){
+   var c=list[i];if(!c)return;
+   var name=b.querySelector("b"),small=b.querySelector("small"),badge=b.querySelector(".unread");
+   var stamp=c.last_message_at||c.last_message_sent_at||c.last_activity_at||c.updated_at||c.created_at;
+   var preview=c.last_message_text||c.last_message_body||c.last_message||c.last_text||"برای مشاهده گفت‌وگو لمس کن";
+   var line=document.createElement("div");line.className="personline";
+   var avatar=document.createElement("span");avatar.className="avatar";avatar.textContent=(c.title||c.username||"؟").trim().charAt(0)||"؟";
+   var copy=document.createElement("span");copy.className="personcopy";
+   var n=document.createElement("b");n.textContent=c.title||c.peer_id;
+   var meta=document.createElement("small");meta.textContent=c.username?"@"+c.username:"شناسه "+c.peer_id;
+   copy.append(n,meta);line.append(avatar,copy);if(badge)line.appendChild(badge);
+   var previewLine=document.createElement("div");previewLine.className="previewline";
+   var p=document.createElement("small");p.textContent=preview;
+   var time=document.createElement("time");time.textContent=prettyDate(stamp);
+   previewLine.append(p,time);b.textContent="";b.append(line,previewLine);
+ });
+};
+installSettingsPanel();
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(function(){});
 })();
