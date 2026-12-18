@@ -12,7 +12,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if(env.DB) await ensureSchema(env);
-    const requestOrigin = request.headers.get("Origin") || "";\n    const respond = (data, status = 200) => json(data, status, env, requestOrigin);
+    const requestOrigin = request.headers.get("Origin") || "";
+    const respond = (data, status = 200) => json(data, status, env, requestOrigin);
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders(env, requestOrigin) });
     }
