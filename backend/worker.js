@@ -160,15 +160,18 @@ return respond({ ok: true, stored: true });
     }
     if (url.pathname === "/api/conversations/archive" && request.method === "POST") {
       if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
-      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      if(!["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
       const data = await safeJson(request);
       if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200 || typeof data.archived !== "boolean") return respond({ok:false,error:"invalid_request"},400);
       await env.DB.prepare("UPDATE conversations SET is_archived=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(data.archived?1:0,data.conversation_id).run();
+      await audit(env,actor,data.archived?"conversation.archive":"conversation.restore",data.conversation_id,{});
       return respond({ok:true});
     }
     if (url.pathname === "/api/messages/send" && request.method === "POST") {
       if (!env.DB || !env.BOT_TOKEN) return respond({ok:false,error:"service_not_configured"},503);
-      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      if(actor.role==="viewer") return respond({ok:false,error:"forbidden"},403);
       const data = await safeJson(request);
       if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200 || typeof data.text !== "string") return respond({ok:false,error:"invalid_request"},400);
       const text = data.text.trim();
@@ -183,6 +186,7 @@ return respond({ ok: true, stored: true });
         const msg=result.result, sentAt=new Date((msg.date || Math.floor(Date.now()/1000))*1000).toISOString();
         await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'out','مدیرینو',?,?)").bind(id(),conv.id,String(msg.message_id),text,sentAt).run();
         await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(sentAt,conv.id).run();
+        await audit(env,actor,"message.sent",conv.id,{message_id:msg.message_id});
         return respond({ok:true,sent:true,message_id:msg.message_id});
       } catch { return respond({ok:false,error:"telegram_or_storage_unavailable"},502); }
     }
