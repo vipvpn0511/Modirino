@@ -283,9 +283,9 @@ async function telegramAdminCall(env, method, body, respond) {
 }
 
 
-const VAPID_PUBLIC_KEY = "BBzQLuUNDPJn3A01tPCVRdUMbK4tJUtsa3lTyH6bOM6dMkawN2UAMB_gYnXPWtsXDB7L6Y75BVQywYQXKxRUnNI";
-const VAPID_X = "HNAu5Q0M8mfcDTW08JVF1Qxsri0lS2xreVPIfps4zp0";
-const VAPID_Y = "MkawN2UAMB_gYnXPWtsXDB7L6Y75BVQywYQXKxRUnNI";
+const VAPID_PUBLIC_KEY = "BCQM8WycttVCknfYXVqONqONQu5n9WdqvloVQ7T2AQsYErFmcXINmwHmlBHnJAECE_JLsGyLzHsorxUH4_Asjpo";
+const VAPID_X = "JAzxbJy21UKSd9hdWo42o41C7mf1Z2q-WhVDtPYBCxg";
+const VAPID_Y = "ErFmcXINmwHmlBHnJAECE_JLsGyLzHsorxUH4_Asjpo";
 const te = new TextEncoder();
 function b64uToBytes(value) { const s=value.replace(/-/g,"+").replace(/_/g,"/"); const raw=atob(s+"=".repeat((4-s.length%4)%4)); return Uint8Array.from(raw,c=>c.charCodeAt(0)); }
 function bytesToB64u(bytes) { let raw=""; for(const b of bytes) raw+=String.fromCharCode(b); return btoa(raw).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_"); }
