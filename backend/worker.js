@@ -16,12 +16,12 @@ export default {
       return new Response(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیرینو | راه‌اندازی تلگرام</title><style>body{margin:0;background:#101014;color:#f5f1e8;font:16px sans-serif;display:grid;place-items:center;min-height:100vh}.card{width:min(90%,420px);box-sizing:border-box;padding:26px;border:1px solid #6d5930;border-radius:22px;background:#1b1a1b}h2{color:#e6c477}input,button{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;margin:9px 0;font-size:15px}input{background:#101014;border:1px solid #555;color:white}button{background:#d6b66c;border:0;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bce6c5}</style><main class="card"><h2>مدیرینو | اتصال ربات</h2><p>کلید مدیریتی را وارد کن تا Webhook ربات ثبت شود. کلید فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="set">ثبت اتصال ربات</button><button id="check">بررسی وضعیت اتصال</button><pre id="out">آماده</pre><script>const out=document.getElementById('out'),key=document.getElementById('key');async function call(path,method){if(!key.value){out.textContent='ابتدا کلید مدیریتی را وارد کن.';return}out.textContent='در حال بررسی...';try{const r=await fetch(path,{method,headers:{'Authorization':'Bearer '+key.value}});const d=await r.json();out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent='خطا در ارتباط با سرور'}}document.getElementById('set').onclick=()=>call('/api/admin/telegram/set-webhook','POST');document.getElementById('check').onclick=()=>call('/api/admin/telegram/webhook-info','GET');</script></main></html>`, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return respond({ ok: true, service: "modirino-api", version: "0.3.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET) });
+      return respond({ ok: true, service: "modirino-api", version: "0.4.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET) });
     }
 
     // Admin-only Telegram setup. Bot credentials are read from Worker secrets and never returned.
     if (url.pathname === "/api/admin/telegram/set-webhook" && request.method === "POST") {
-      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
+      if (!await authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       if (!env.BOT_TOKEN || !env.BOT_WEBHOOK_SECRET) return respond({ ok: false, error: "telegram_secrets_not_configured" }, 503);
       return telegramAdminCall(env, "setWebhook", {
         url: WEBHOOK_URL,
@@ -30,7 +30,7 @@ export default {
       }, respond);
     }
     if (url.pathname === "/api/admin/telegram/webhook-info" && request.method === "GET") {
-      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
+      if (!await authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       if (!env.BOT_TOKEN) return respond({ ok: false, error: "bot_token_not_configured" }, 503);
       return telegramAdminCall(env, "getWebhookInfo", undefined, respond);
     }
@@ -73,7 +73,7 @@ return respond({ ok: true, stored: true });
     }
     if (url.pathname === "/api/conversations" && request.method === "GET") {
       if (!env.DB) return respond({ ok: false, error: "database_not_configured" }, 503);
-      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
+      if (!await authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       const archived = url.searchParams.get("archived") === "1" ? 1 : 0;
       const q = (url.searchParams.get("q") || "").trim().slice(0,100);
       let sql = "SELECT id,source,peer_id,title,username,last_message_at,unread_count,is_archived FROM conversations WHERE is_archived=? ";
@@ -85,7 +85,7 @@ return respond({ ok: true, stored: true });
     }
     if (url.pathname === "/api/messages" && request.method === "GET") {
       if (!env.DB) return respond({ ok: false, error: "database_not_configured" }, 503);
-      if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
+      if (!await authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       const conversationId = url.searchParams.get("conversation_id");
       if (!conversationId || conversationId.length > 200) return respond({ ok: false, error: "conversation_id_required" }, 400);
       const { results } = await env.DB.prepare(
@@ -94,15 +94,41 @@ return respond({ ok: true, stored: true });
       return respond({ ok: true, messages: results.reverse() });
     }
 
+    if (url.pathname === "/api/admins" && request.method === "GET") {
+      const actor=await authenticate(request,env); if(!actor || actor.role!=="owner") return respond({ok:false,error:"forbidden"},403);
+      const {results}=await env.DB.prepare("SELECT id,label,role,active,created_at,last_used_at FROM admins ORDER BY created_at DESC").all();
+      return respond({ok:true,admins:results});
+    }
+    if (url.pathname === "/api/admins" && request.method === "POST") {
+      const actor=await authenticate(request,env); if(!actor || actor.role!=="owner") return respond({ok:false,error:"forbidden"},403);
+      const data=await safeJson(request), label=String(data?.label||"").trim().slice(0,60), role=["admin","agent","viewer"].includes(data?.role)?data.role:"agent";
+      if(!label) return respond({ok:false,error:"label_required"},400);
+      const key=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join(""), adminId=id();
+      await env.DB.prepare("INSERT INTO admins(id,label,role,key_hash,active) VALUES(?,?,?,?,1)").bind(adminId,label,role,await sha256(key)).run();
+      await audit(env,actor,"admin.create",adminId,{label,role});
+      return respond({ok:true,admin:{id:adminId,label,role},key:key});
+    }
+    if (url.pathname.startsWith("/api/admins/") && request.method === "DELETE") {
+      const actor=await authenticate(request,env); if(!actor || actor.role!=="owner") return respond({ok:false,error:"forbidden"},403);
+      const adminId=decodeURIComponent(url.pathname.split("/").pop());
+      await env.DB.prepare("UPDATE admins SET active=0 WHERE id=?").bind(adminId).run();
+      await audit(env,actor,"admin.disable",adminId,{}); return respond({ok:true});
+    }
+    if (url.pathname === "/api/audit" && request.method === "GET") {
+      const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
+      const {results}=await env.DB.prepare("SELECT id,actor_label,action,target,details,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 100").all();
+      return respond({ok:true,events:results});
+    }
+
     if (url.pathname === "/api/stats" && request.method === "GET") {
       if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
-      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const stats = await env.DB.prepare("SELECT COUNT(*) AS conversations, COALESCE(SUM(unread_count),0) AS unread, (SELECT COUNT(*) FROM messages) AS messages FROM conversations WHERE is_archived=0").first();
       return respond({ok:true,stats:stats || {conversations:0,unread:0,messages:0}});
     }
     if (url.pathname === "/api/conversations/read" && request.method === "POST") {
       if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
-      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const data = await safeJson(request);
       if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200) return respond({ok:false,error:"invalid_request"},400);
       await env.DB.prepare("UPDATE conversations SET unread_count=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(data.conversation_id).run();
@@ -110,7 +136,7 @@ return respond({ ok: true, stored: true });
     }
     if (url.pathname === "/api/conversations/archive" && request.method === "POST") {
       if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
-      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const data = await safeJson(request);
       if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200 || typeof data.archived !== "boolean") return respond({ok:false,error:"invalid_request"},400);
       await env.DB.prepare("UPDATE conversations SET is_archived=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(data.archived?1:0,data.conversation_id).run();
@@ -118,7 +144,7 @@ return respond({ ok: true, stored: true });
     }
     if (url.pathname === "/api/messages/send" && request.method === "POST") {
       if (!env.DB || !env.BOT_TOKEN) return respond({ok:false,error:"service_not_configured"},503);
-      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const data = await safeJson(request);
       if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200 || typeof data.text !== "string") return respond({ok:false,error:"invalid_request"},400);
       const text = data.text.trim();
@@ -170,10 +196,25 @@ async function telegramAdminCall(env, method, body, respond) {
 
 async function safeJson(request) { try { return await request.json(); } catch { return null; } }
 
-function authorized(request, env) {
-  if (!env.ADMIN_API_KEY) return false;
-  return constantTimeEqual((request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "").trim(), env.ADMIN_API_KEY.trim());
+async function sha256(value) {
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
 }
+async function authenticate(request,env) {
+  const token=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"").trim();
+  if(!token) return null;
+  if(env.ADMIN_API_KEY && constantTimeEqual(token,env.ADMIN_API_KEY.trim())) return {id:"legacy-owner",label:"مالک اصلی",role:"owner"};
+  if(!env.DB) return null;
+  const admin=await env.DB.prepare("SELECT id,label,role FROM admins WHERE key_hash=? AND active=1").bind(await sha256(token)).first();
+  if(!admin) return null;
+  await env.DB.prepare("UPDATE admins SET last_used_at=CURRENT_TIMESTAMP WHERE id=?").bind(admin.id).run();
+  return admin;
+}
+async function audit(env,actor,action,target,details) {
+  try { await env.DB.prepare("INSERT INTO audit_logs(id,actor_id,actor_label,action,target,details) VALUES(?,?,?,?,?,?)").bind(id(),actor?.id||"system",actor?.label||"سیستم",action,target||"",JSON.stringify(details||{})).run(); } catch {}
+}
+async function authorized(request,env) { return Boolean(await authenticate(request,env)); }
+
 function constantTimeEqual(a, b) {
   if (!a || !b || a.length !== b.length) return false;
   let diff = 0;
