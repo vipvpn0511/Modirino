@@ -33,8 +33,8 @@ export default {
       const options=await generateRegistrationOptions({
         rpName:"مدیرینو",rpID:"vipvpn0511.github.io",
         userID:new TextEncoder().encode(actor.id),userName:"owner@modirino",userDisplayName:"مالک مدیرینو",
-        attestationType:"none",userVerification:"preferred",supportedAlgorithmIDs:[-7,-257],
-        authenticatorSelection:{residentKey:"required",userVerification:"preferred",authenticatorAttachment:"platform"},
+        attestationType:"none",userVerification:"required",supportedAlgorithmIDs:[-7,-257],
+        authenticatorSelection:{residentKey:"required",userVerification:"required",authenticatorAttachment:"platform"},
         excludeCredentials:(existing.results||[]).map(x=>({id:x.credential_id,transports:JSON.parse(x.transports||"[]")}))
       });
       const challengeId=id();
@@ -64,7 +64,7 @@ export default {
     if (url.pathname === "/api/passkeys/login/options" && request.method === "POST") {
       const {results}=await env.DB.prepare("SELECT credential_id,transports FROM passkeys WHERE active=1").all();
       if(!results?.length) return respond({ok:false,error:"no_passkeys_registered"},404);
-      const options=await generateAuthenticationOptions({rpID:"vipvpn0511.github.io",allowCredentials:results.map(x=>({id:x.credential_id,transports:JSON.parse(x.transports||"[]")})),userVerification:"preferred"});
+      const options=await generateAuthenticationOptions({rpID:"vipvpn0511.github.io",allowCredentials:results.map(x=>({id:x.credential_id,transports:JSON.parse(x.transports||"[]")})),userVerification:"required"});
       const challengeId=id();
       await env.DB.prepare("INSERT INTO passkey_challenges(id,challenge,purpose,user_id,expires_at) VALUES(?,?,'login','legacy-owner',datetime('now','+5 minutes'))").bind(challengeId,options.challenge).run();
       return respond({ok:true,challengeId,options});
