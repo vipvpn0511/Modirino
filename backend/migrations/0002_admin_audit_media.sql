@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS admins (id TEXT PRIMARY KEY,label TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('admin','agent','viewer')),key_hash TEXT NOT NULL UNIQUE,active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),last_used_at TEXT);
+CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,actor_label TEXT NOT NULL,action TEXT NOT NULL,target TEXT NOT NULL DEFAULT '',details TEXT NOT NULL DEFAULT '{}',created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+CREATE TABLE IF NOT EXISTS message_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,media_type TEXT NOT NULL,file_id TEXT NOT NULL,file_name TEXT,mime_type TEXT,file_size INTEGER);
