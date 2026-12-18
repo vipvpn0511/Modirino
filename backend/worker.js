@@ -517,12 +517,6 @@ function keywordMatches(text,keyword) {
   return text.includes(keyword);
 }
 
-async function safeJson(request) {").replace(/\s+/g,"\\s+");
-    return new RegExp("(^|[^a-z0-9])"+escaped+"($|[^a-z0-9])","i").test(text);
-  }
-  return text.includes(keyword);
-}
-
 async function safeJson(request) { try { return await request.json(); } catch { return null; } }
 
 let schemaReady;
