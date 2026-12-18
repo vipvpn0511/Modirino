@@ -386,7 +386,7 @@ export default {
       const text = data.text.trim();
       if (!text || text.length > 4096) return respond({ok:false,error:"message_length_invalid",max_length:4096},400);
       const replyTo= data.reply_to_message_id==null ? null : String(data.reply_to_message_id);
-      if(replyTo && !/^\\d{1,20}$/.test(replyTo)) return respond({ok:false,error:"invalid_reply_target"},400);
+      if(replyTo && !/^[0-9]{1,20}$/.test(replyTo)) return respond({ok:false,error:"invalid_reply_target"},400);
       const conv = await env.DB.prepare("SELECT id,source,peer_id FROM conversations WHERE id=?").bind(data.conversation_id).first();
       if (!conv) return respond({ok:false,error:"conversation_not_found"},404);
       if (conv.source !== "bot") return respond({ok:false,error:"unsupported_source"},409);
