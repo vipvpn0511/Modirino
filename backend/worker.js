@@ -311,7 +311,7 @@ async function encryptWebPush(payload,p256dh,auth) {
   const rs=new Uint8Array([0,0,16,0]);
   return concatBytes(salt,rs,new Uint8Array([localPub.length]),localPub,encrypted);
 }
-async async function createVapidJwt(endpoint,env) {
+async function createVapidJwt(endpoint,env) {
   if(!env.VAPID_PRIVATE_KEY) throw new Error("VAPID_PRIVATE_KEY missing");
   const aud=new URL(endpoint).origin, now=Math.floor(Date.now()/1000);
   const header=bytesToB64u(te.encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
