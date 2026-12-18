@@ -76,7 +76,12 @@ export default {
           if(saved) await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(saved.id,media.type,media.file_id,media.file_name,media.mime_type,media.file_size).run();
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
-        try { await sendPushToAll(env,{title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/"}); } catch {}
+        try {
+          const pushResult=await sendPushToAll(env,{title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/"});
+          await audit(env,{id:"system",label:"سیستم"},"push.delivery","telegram:"+peerId,pushResult);
+        } catch(error) {
+          await audit(env,{id:"system",label:"سیستم"},"push.delivery","telegram:"+peerId,{error:String(error?.message||error).slice(0,240)});
+        }
         return respond({ ok: true, stored: true });
       } catch {
         try { await env.DB.prepare("DELETE FROM webhook_events WHERE id=?").bind(updateId).run(); } catch {}
@@ -94,6 +99,12 @@ export default {
       await env.DB.prepare("INSERT INTO push_subscriptions(endpoint,p256dh,auth,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,auth=excluded.auth,created_at=CURRENT_TIMESTAMP").bind(sub.endpoint,sub.keys.p256dh,sub.keys.auth).run();
       await audit(env,actor,"push.subscribe",sub.endpoint.slice(0,120),{});
       return respond({ok:true,subscribed:true});
+    }
+    if (url.pathname === "/api/admin/push/status" && request.method === "GET") {
+      const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
+      const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM push_subscriptions").first();
+      const {results}=await env.DB.prepare("SELECT details,created_at FROM audit_logs WHERE action='push.delivery' ORDER BY created_at DESC LIMIT 10").all();
+      return respond({ok:true,subscriptions:Number(count?.total||0),recent:results||[]});
     }
 
     if (url.pathname === "/api/conversations" && request.method === "GET") {
@@ -332,14 +343,30 @@ async function sendOnePush(sub,payload,env) {
   },body});
 }
 async function sendPushToAll(env,payload) {
-  if(!env.VAPID_PRIVATE_KEY || !env.DB) return;
+  if(!env.DB) throw new Error("database_not_configured");
+  if(!env.VAPID_PRIVATE_KEY) throw new Error("vapid_private_key_missing");
   const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions LIMIT 200").all();
+  const report={attempted:(results||[]).length,sent:0,failed:0,removed:0,details:[]};
   for(const sub of results||[]) {
+    let host="unknown";
+    try { host=new URL(sub.endpoint).hostname; } catch {}
     try {
       const response=await sendOnePush(sub,payload,env);
-      if(response.status===404 || response.status===410) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();
-    } catch {}
+      if(response.status>=200 && response.status<300) report.sent++;
+      else {
+        report.failed++;
+        report.details.push({host,status:response.status});
+      }
+      if(response.status===404 || response.status===410) {
+        await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();
+        report.removed++;
+      }
+    } catch(error) {
+      report.failed++;
+      report.details.push({host,error:String(error?.message||error).slice(0,180)});
+    }
   }
+  return report;
 }
 
 async function safeJson(request) { try { return await request.json(); } catch { return null; } }
