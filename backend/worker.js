@@ -385,11 +385,16 @@ export default {
       if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200 || typeof data.text !== "string") return respond({ok:false,error:"invalid_request"},400);
       const text = data.text.trim();
       if (!text || text.length > 4096) return respond({ok:false,error:"message_length_invalid",max_length:4096},400);
+      const replyTo= data.reply_to_message_id==null ? null : String(data.reply_to_message_id);
+      if(replyTo && !/^\\d{1,20}$/.test(replyTo)) return respond({ok:false,error:"invalid_reply_target"},400);
       const conv = await env.DB.prepare("SELECT id,source,peer_id FROM conversations WHERE id=?").bind(data.conversation_id).first();
       if (!conv) return respond({ok:false,error:"conversation_not_found"},404);
       if (conv.source !== "bot") return respond({ok:false,error:"unsupported_source"},409);
       try {
-        const tg = await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:conv.peer_id,text})});
+        let replyMessageId=null;
+        if(replyTo){const original=await env.DB.prepare("SELECT external_id FROM messages WHERE conversation_id=? AND external_id=?").bind(conv.id,replyTo).first();if(!original)return respond({ok:false,error:"reply_target_not_found"},404);replyMessageId=Number(original.external_id);}
+        const tgPayload={chat_id:conv.peer_id,text};if(replyMessageId)tgPayload.reply_to_message_id=replyMessageId;
+        const tg = await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(tgPayload)});
         const result = await tg.json();
         if (!tg.ok || !result.ok) return respond({ok:false,error:"telegram_send_failed",description:result.description || "Telegram API error"},502);
         const msg=result.result, sentAt=new Date((msg.date || Math.floor(Date.now()/1000))*1000).toISOString();
