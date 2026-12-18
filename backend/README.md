@@ -1,35 +1,46 @@
-# Modirino API (Cloudflare Workers + D1)
+# مدیرینو PRO
 
-این سرویس اسکلت اولیه API مدیرینو است. در این نسخه، دریافت پیام متنی ورودی از Telegram Bot webhook و ذخیره گفتگو/پیام در D1 پیاده‌سازی شده است.
+داشبورد فارسی RTL برای دریافت و مدیریت پیام‌های ربات تلگرام با GitHub Pages، Cloudflare Workers و D1.
 
-## نیازمندی‌ها
-- Cloudflare Worker
-- Cloudflare D1
-- Node.js و Wrangler CLI
+## امکانات نسخه 0.3
+- ورود با کلید مدیریتی؛ کلید فقط در حافظه صفحه است و در LocalStorage ذخیره نمی‌شود.
+- دریافت و ذخیره پیام‌های ربات در D1 با جلوگیری از پردازش مجدد updateهای تکراری.
+- صندوق ورودی، جست‌وجوی گفتگو، آمار و پیام‌های خوانده‌نشده.
+- نمایش تاریخچه پیام‌ها، ارسال پاسخ از پنل، علامت‌گذاری خوانده‌شده و بایگانی/بازگردانی.
+- ویرایش پیام‌های تلگرام در تاریخچه.
+- نمایش برچسب برای برخی رسانه‌ها (محتوای فایل هنوز دانلود نمی‌شود).
 
-## راه‌اندازی
-1. یک D1 Database مستقل با نام `modirino-db` بسازید.
-2. مقدار `database_id` در `wrangler.toml` را جایگزین کنید.
-3. از پوشه backend اجرا کنید: `wrangler d1 execute modirino-db --file=./schema.sql`
-4. Secretها را تنظیم کنید:
-   - `wrangler secret put BOT_TOKEN`
-   - `wrangler secret put BOT_WEBHOOK_SECRET` (حداقل ۳۲ کاراکتر تصادفی)
-   - `wrangler secret put ADMIN_API_KEY` (یک کلید مدیریتی قوی و تصادفی)
-5. مقدار `ALLOWED_ORIGIN` را با دامنه واقعی سایت هماهنگ کنید.
-6. `wrangler deploy` را اجرا کنید.
-7. وب‌هوک ربات را با Bot API و هدر `secret_token` برابر `BOT_WEBHOOK_SECRET` تنظیم کنید.
+## محدودیت‌ها
+- اتصال حساب شخصی تلگرام (MTProto)، تاریخچه قبل از نصب، ارسال/دریافت فایل و چندمدیره‌بودن هنوز پیاده‌سازی نشده‌اند.
+- کلید مدیریتی فعلی مشترک است؛ برای چندکاربره‌شدن باید هویت مستقل، نشست امن و نقش‌ها اضافه شوند.
+- کلید را در دستگاه عمومی وارد نکنید. با خروج یا بستن صفحه، کلید از حافظه صفحه پاک می‌شود.
+- ارسال تلگرام و ذخیره D1 دو عملیات مستقل‌اند؛ در صورت خطای دیتابیس پس از ارسال، ممکن است پیام ارسال شده باشد ولی در تاریخچه ثبت نشده باشد.
+
+## تنظیمات Worker
+Secrets موجود در Cloudflare را حفظ کنید:
+- BOT_TOKEN
+- BOT_WEBHOOK_SECRET
+- ADMIN_API_KEY
+
+Binding:
+- DB به دیتابیس modirino-db
+
+متغیر:
+- ALLOWED_ORIGIN=https://vipvpn0511.github.io
 
 ## API
-- `GET /api/health` وضعیت سرویس
-- `POST /api/telegram/webhook` وب‌هوک امن تلگرام
-- `GET /api/conversations` فهرست گفتگوها (نیازمند Bearer ADMIN_API_KEY)
-- `GET /api/messages?conversation_id=...` پیام‌های گفتگو
+- GET /api/health
+- POST /api/telegram/webhook (هدر مخفی تلگرام)
+- GET /api/conversations?archived=0&q=... (Bearer ADMIN_API_KEY)
+- GET /api/messages?conversation_id=...
+- GET /api/stats
+- POST /api/messages/send
+- POST /api/conversations/read
+- POST /api/conversations/archive
+- POST /api/admin/telegram/set-webhook
+- GET /api/admin/telegram/webhook-info
 
-## محدودیت‌های این نسخه
-- اتصال حساب شخصی تلگرام هنوز پیاده‌سازی نشده است.
-- پاسخ‌دادن از پنل، مدیریت فایل‌ها، ارسال پیام، مدیریت نشست MTProto و رمزنگاری نشست هنوز در نقشه راه هستند.
-- برای محیط عملیاتی باید rate limit، مدیریت هویت چندکاربره، ثبت ممیزی، سیاست نگهداری داده و آزمون‌های امنیتی اضافه شوند.
-- کلیدها و توکن‌ها را هرگز در فایل‌ها، GitHub یا پیام‌های چت قرار ندهید.
-
-## استقرار خودکار
-با تغییر فایل‌های backend، گردش‌کار GitHub Actions استقرار Worker را اجرا می‌کند.
+## توسعه و استقرار
+از پوشه backend برای اجرای محلی از Wrangler استفاده کنید.
+تغییر فایل‌های backend به‌صورت خودکار گردش‌کار استقرار Worker را اجرا می‌کند.
+قبل از انتشار عمومی، پیام ورودی، update تکراری، پاسخ خروجی، خطای مجوز و بایگانی باید عملی تست شوند.
