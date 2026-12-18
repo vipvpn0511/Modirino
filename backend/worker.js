@@ -46,7 +46,7 @@ export default {
       if(!actor || actor.id!=="legacy-owner") return respond({ok:false,error:"owner_login_required"},403);
       const data=await safeJson(request);
       if(!data?.challengeId || !data?.response) return respond({ok:false,error:"invalid_request"},400);
-      const challenge=await env.DB.prepare("SELECT challenge FROM passkey_challenges WHERE id=? AND purpose='register' AND user_id=? AND expires_at>datetime('now')").bind(String(data.challengeId),actor.id).first();
+      const challenge=await env.DB.prepare("SELECT challenge FROM passkey_challenges WHERE id=? AND purpose='register' AND user_id=? AND julianday(expires_at)>julianday('now')").bind(String(data.challengeId),actor.id).first();
       if(!challenge) return respond({ok:false,error:"challenge_expired"},400);
       await env.DB.prepare("DELETE FROM passkey_challenges WHERE id=?").bind(String(data.challengeId)).run();
       try {
