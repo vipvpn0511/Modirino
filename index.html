@@ -49,7 +49,28 @@ async function archive(){if(!selected)return;try{await call("/api/conversations/
 async function loadAdminPanel(){el("adminPanel").classList.remove("hidden");try{var d=await call("/api/admins");el("adminItems").textContent="";(d.admins||[]).forEach(function(a){var row=document.createElement("div");row.style.padding="8px 0";row.textContent=a.label+" · "+a.role+" · "+(a.active?"فعال":"غیرفعال");if(a.active){var off=document.createElement("button");off.className="btn secondary";off.textContent="قطع دسترسی";off.style.marginRight="8px";off.onclick=async function(){if(confirm("دسترسی این ادمین قطع شود؟")){await fetch(API+"/api/admins/"+encodeURIComponent(a.id),{method:"DELETE",headers:{"Authorization":"Bearer "+token}});loadAdminPanel()}};row.appendChild(off)}el("adminItems").appendChild(row)})}catch(e){el("adminItems").textContent="این بخش فقط برای مالک اصلی فعال است."}try{var a=await call("/api/audit");el("auditItems").textContent="";(a.events||[]).forEach(function(x){var p=document.createElement("div");p.style.padding="5px 0";p.textContent=x.actor_label+" · "+x.action+" · "+new Date(x.created_at).toLocaleString("fa-IR");el("auditItems").appendChild(p)})}catch(e){el("auditItems").textContent="گزارش فعالیت در دسترس نیست."}try{var p=await call("/api/reports/performance");el("performanceItems").textContent="";if(!p.operators.length){el("performanceItems").textContent="هنوز پاسخی ثبت نشده است."}else p.operators.forEach(function(x){var row=document.createElement("div");row.style.padding="6px 0";row.textContent=x.actor_label+" · "+fa(x.sent_count)+" پاسخ · آخرین فعالیت: "+(x.last_activity?new Date(x.last_activity).toLocaleString("fa-IR"):"—");el("performanceItems").appendChild(row)})}catch(e){el("performanceItems").textContent="گزارش عملکرد فقط برای مالک و مدیر قابل مشاهده است."}}
 async function createAdmin(e){e.preventDefault();var label=el("adminLabel").value.trim();if(!label)return;try{var d=await call("/api/admins","POST",{label:label,role:el("adminRole").value});el("newAdminKey").textContent="کلید یک‌بارنمایش (همین حالا کپی و امن نگهداری کن): "+d.key;el("adminLabel").value="";await loadAdminPanel()}catch(e){alert(e.message)}}
 el("adminsBtn").onclick=loadAdminPanel;el("adminForm").onsubmit=createAdmin;
-el("notifyBtn").onclick=async function(){if(!("Notification" in window)||!("serviceWorker" in navigator)){alert("این مرورگر اعلان را پشتیبانی نمی‌کند. لطفاً Chrome را به‌روز کن.");return}var p=await Notification.requestPermission();if(p!=="granted"){el("notifyBtn").textContent="اعلان مجاز نشد";return}try{var reg=await navigator.serviceWorker.ready;await reg.showNotification("مدیرینو فعال شد",{body:"اعلان آزمایشی با موفقیت نمایش داده شد.",tag:"modirino-test",icon:"./icon-192.png",badge:"./icon-192.png"});el("notifyBtn").textContent="اعلان فعال است"}catch(e){alert("نمایش اعلان ناموفق بود: "+e.message)}};
+el("notifyBtn").onclick=async function(){
+  var btn=el("notifyBtn");
+  if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){alert("این مرورگر از اعلان فوری پشتیبانی نمی‌کند.");return}
+  btn.disabled=true;
+  try{
+    var permission=await Notification.requestPermission();
+    if(permission!=="granted"){btn.textContent="اجازه اعلان داده نشد";return}
+    var reg=await navigator.serviceWorker.ready;
+    var keyResponse=await fetch(API+"/api/push/public-key",{cache:"no-store"});
+    var keyData=await keyResponse.json();
+    if(!keyResponse.ok||!keyData.publicKey)throw Error("کلید عمومی اعلان دریافت نشد.");
+    var encoded=keyData.publicKey.replace(/-/g,"+").replace(/_/g,"/");
+    var raw=atob(encoded+"=".repeat((4-encoded.length%4)%4));
+    var applicationKey=Uint8Array.from(raw,function(c){return c.charCodeAt(0)});
+    var sub=await reg.pushManager.getSubscription();
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:applicationKey});
+    await call("/api/push/subscribe","POST",{subscription:sub.toJSON()});
+    btn.textContent="اعلان دائمی فعال شد";
+    await reg.showNotification("مدیرینو فعال شد",{body:"از این پس پیام‌های جدید حتی با بسته بودن صفحه هم اطلاع‌رسانی می‌شوند.",tag:"modirino-push-ready",icon:"./icon-192.png",badge:"./icon-192.png"});
+  }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای اعلان"}
+  finally{btn.disabled=false}
+};
 function notifyNewMessage(count){if("Notification" in window&&Notification.permission==="granted"&&"serviceWorker" in navigator){navigator.serviceWorker.ready.then(function(reg){return reg.showNotification("پیام جدید در مدیرینو",{body:fa(count)+" پیام خوانده‌نشده جدید دریافت شد.",tag:"modirino-new-message",icon:"./icon-192.png",badge:"./icon-192.png",renotify:true})}).catch(function(){})}}
 el("sourceFilter").onchange=loadList;el("unreadFilter").onchange=loadList;el("clearFilters").onclick=function(){el("search").value="";el("sourceFilter").value="";el("unreadFilter").checked=false;loadList()};
 el("attachBtn").onclick=function(){el("mediaFile").click()};
