@@ -1,7 +1,7 @@
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from "@simplewebauthn/server";
 const json = (data, status = 200, env = {}) => new Response(JSON.stringify(data), {
   status,
-  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env) }
+  headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env, requestOrigin) }
 });
 const id = () => crypto.randomUUID();
 const WEBHOOK_URL = "https://modirino-api.aliboysad2021.workers.dev/api/telegram/webhook";
@@ -575,7 +575,9 @@ function constantTimeEqual(a, b) {
   for (let i=0; i<a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-function corsHeaders(env) {
-  const origin = env.ALLOWED_ORIGIN || "https://vipvpn0511.github.io";
-  return { "access-control-allow-origin": origin, "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type,X-Telegram-Bot-Api-Secret-Token", "vary": "Origin" };
+function corsHeaders(env, requestOrigin) {
+  const configured = (env.ALLOWED_ORIGIN || "https://vipvpn0511.github.io").split(",").map(x => x.trim()).filter(Boolean);
+  const allowed = new Set([...configured, "https://vipvpn0511.github.io", "https://localhost", "http://localhost", "capacitor://localhost", "ionic://localhost"]);
+  const origin = requestOrigin && allowed.has(requestOrigin) ? requestOrigin : (configured[0] || "https://vipvpn0511.github.io");
+  return { "access-control-allow-origin": origin, "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": "Authorization,Content-Type,X-Telegram-Bot-Api-Secret-Token", "access-control-max-age": "86400", "vary": "Origin" };
 }
