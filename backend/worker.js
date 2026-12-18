@@ -43,6 +43,11 @@ export default {
       try { update = await request.json(); } catch { return respond({ ok: false, error: "invalid_json" }, 400); }
       const message = update.message || update.edited_message;
       if (!message?.chat?.id) return respond({ ok: true, ignored: true });
+      const updateId = String(update.update_id || id());
+      try {
+        const event = await env.DB.prepare("INSERT OR IGNORE INTO webhook_events (id,source,processed) VALUES (?,'telegram-bot',1)").bind(updateId).run();
+        if (event.meta && event.meta.changes === 0) return respond({ok:true,duplicate:true});
+      } catch { return respond({ok:false,error:"storage_failed"},500); }
       const peerId = String(message.chat.id);
       const conversationId = "bot:" + peerId;
       const sentAt = new Date((message.date || Math.floor(Date.now()/1000))*1000).toISOString();
@@ -57,9 +62,7 @@ export default {
         await env.DB.prepare(
           "INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'in',?,?,?)"
         ).bind(id(), conversationId, externalId, title, body, sentAt).run();
-        await env.DB.prepare("INSERT OR IGNORE INTO webhook_events (id,source,processed) VALUES (?,'telegram-bot',1)")
-          .bind(String(update.update_id || id())).run();
-        return respond({ ok: true, stored: true });
+return respond({ ok: true, stored: true });
       } catch {
         return respond({ ok: false, error: "storage_failed" }, 500);
       }
