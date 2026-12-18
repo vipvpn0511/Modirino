@@ -202,6 +202,16 @@ export default {
       await audit(env,actor,"push.subscribe",sub.endpoint.slice(0,120),{});
       return respond({ok:true,subscribed:true});
     }
+    if (url.pathname === "/api/push/fcm/register" && request.method === "POST") {
+      if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const data=await safeJson(request), fcmToken=String(data?.token||"").trim();
+      if(fcmToken.length<40 || fcmToken.length>4096) return respond({ok:false,error:"invalid_fcm_token"},400);
+      const platform=String(data?.platform||"android").slice(0,20);
+      await env.DB.prepare("INSERT INTO fcm_devices(token,admin_id,platform,created_at,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(token) DO UPDATE SET admin_id=excluded.admin_id,platform=excluded.platform,updated_at=CURRENT_TIMESTAMP").bind(fcmToken,actor.id,platform).run();
+      await audit(env,actor,"push.fcm.register",fcmToken.slice(0,24),{platform});
+      return respond({ok:true,registered:true,delivery_ready:Boolean(env.FCM_SERVICE_ACCOUNT_JSON)});
+    }
     if (url.pathname === "/api/admin/push/status" && request.method === "GET") {
       const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM push_subscriptions").first();
@@ -535,6 +545,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS message_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,media_type TEXT NOT NULL,file_id TEXT NOT NULL,file_name TEXT,mime_type TEXT,file_size INTEGER)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS fcm_devices (token TEXT PRIMARY KEY,admin_id TEXT NOT NULL,platform TEXT NOT NULL DEFAULT 'android',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (credential_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,public_key TEXT NOT NULL,counter INTEGER NOT NULL DEFAULT 0,transports TEXT,device_type TEXT,backed_up INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id,active)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY,challenge TEXT NOT NULL,purpose TEXT NOT NULL,user_id TEXT NOT NULL,expires_at TEXT NOT NULL)").run();
