@@ -1,4 +1,4 @@
-const CACHE = "modirino-shell-v3";
+const CACHE = "modirino-shell-v4";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
@@ -7,6 +7,18 @@ self.addEventListener("install", event => {
 self.addEventListener("activate", event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))));
   self.clients.claim();
+});
+self.addEventListener("push", event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch {}
+  event.waitUntil(self.registration.showNotification(data.title || "مدیرینو", {
+    body: data.body || "پیام جدید دریافت شد.",
+    icon: "./icon-192.png",
+    badge: "./icon-192.png",
+    tag: "modirino-incoming-message",
+    renotify: true,
+    data: { url: data.url || "./" }
+  }));
 });
 self.addEventListener("notificationclick", event => {
   event.notification.close();
