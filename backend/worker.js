@@ -57,11 +57,14 @@ export default {
       const externalId = String(message.message_id || id());
       try {
         await env.DB.prepare(
-          "INSERT INTO conversations (id,source,peer_id,title,username,last_message_at,unread_count) VALUES (?,'bot',?,?,?,?,1) ON CONFLICT(source,peer_id) DO UPDATE SET title=excluded.title, username=excluded.username, last_message_at=excluded.last_message_at, unread_count=conversations.unread_count+1, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
-        ).bind(conversationId, peerId, title, sender.username || null, sentAt).run();
-        await env.DB.prepare(
-          "INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'in',?,?,?)"
-        ).bind(id(), conversationId, externalId, title, body, sentAt).run();
+          "INSERT INTO conversations (id,source,peer_id,title,username,last_message_at,unread_count) VALUES (?,'bot',?,?,?,?,?) ON CONFLICT(source,peer_id) DO UPDATE SET title=excluded.title, username=excluded.username, last_message_at=excluded.last_message_at, unread_count=conversations.unread_count+excluded.unread_count, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+        ).bind(conversationId, peerId, title, sender.username || null, sentAt, update.edited_message ? 0 : 1).run();
+        if (update.edited_message) {
+          const changed = await env.DB.prepare("UPDATE messages SET body=?,sent_at=? WHERE conversation_id=? AND external_id=?").bind(body,sentAt,conversationId,externalId).run();
+          if (!changed.meta || changed.meta.changes === 0) await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'in',?,?,?)").bind(id(),conversationId,externalId,title,body,sentAt).run();
+        } else {
+          await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'in',?,?,?)").bind(id(),conversationId,externalId,title,body,sentAt).run();
+        }
 return respond({ ok: true, stored: true });
       } catch {
         try { await env.DB.prepare("DELETE FROM webhook_events WHERE id=?").bind(updateId).run(); } catch {}
