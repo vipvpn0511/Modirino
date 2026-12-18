@@ -8,6 +8,7 @@ const WEBHOOK_URL = "https://modirino-api.aliboysad2021.workers.dev/api/telegram
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(env.DB) await ensureSchema(env);
     const respond = (data, status = 200) => json(data, status, env);
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: corsHeaders(env) });
@@ -224,6 +225,16 @@ async function telegramAdminCall(env, method, body, respond) {
 
 async function safeJson(request) { try { return await request.json(); } catch { return null; } }
 
+let schemaReady;
+async function ensureSchema(env) {
+  if(!schemaReady) schemaReady=(async()=>{
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS admins (id TEXT PRIMARY KEY,label TEXT NOT NULL,role TEXT NOT NULL,key_hash TEXT NOT NULL UNIQUE,active INTEGER NOT NULL DEFAULT 1,created_at TEXT,last_used_at TEXT)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,actor_label TEXT NOT NULL,action TEXT NOT NULL,target TEXT,details TEXT,created_at TEXT)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS message_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,media_type TEXT NOT NULL,file_id TEXT NOT NULL,file_name TEXT,mime_type TEXT,file_size INTEGER)").run();
+  })();
+  return schemaReady;
+}
 async function sha256(value) {
   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("");
