@@ -22,9 +22,13 @@ self.addEventListener("push", event => {
 });
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-    for (const client of list) if ("focus" in client) return client.focus();
-    return self.clients.openWindow("./");
+  const target = event.notification.data && event.notification.data.url ? event.notification.data.url : "./";
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async list => {
+    for (const client of list) {
+      if ("navigate" in client) await client.navigate(target);
+      if ("focus" in client) return client.focus();
+    }
+    return self.clients.openWindow(target);
   }));
 });
 self.addEventListener("fetch", event => {
