@@ -82,6 +82,50 @@ export default {
       ).bind(conversationId).all();
       return respond({ ok: true, messages: results });
     }
+
+    if (url.pathname === "/api/stats" && request.method === "GET") {
+      if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const stats = await env.DB.prepare("SELECT COUNT(*) AS conversations, COALESCE(SUM(unread_count),0) AS unread, (SELECT COUNT(*) FROM messages) AS messages FROM conversations WHERE is_archived=0").first();
+      return respond({ok:true,stats:stats || {conversations:0,unread:0,messages:0}});
+    }
+    if (url.pathname === "/api/conversations/read" && request.method === "POST") {
+      if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const data = await safeJson(request);
+      if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200) return respond({ok:false,error:"invalid_request"},400);
+      await env.DB.prepare("UPDATE conversations SET unread_count=0,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(data.conversation_id).run();
+      return respond({ok:true});
+    }
+    if (url.pathname === "/api/conversations/archive" && request.method === "POST") {
+      if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const data = await safeJson(request);
+      if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200 || typeof data.archived !== "boolean") return respond({ok:false,error:"invalid_request"},400);
+      await env.DB.prepare("UPDATE conversations SET is_archived=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(data.archived?1:0,data.conversation_id).run();
+      return respond({ok:true});
+    }
+    if (url.pathname === "/api/messages/send" && request.method === "POST") {
+      if (!env.DB || !env.BOT_TOKEN) return respond({ok:false,error:"service_not_configured"},503);
+      if (!authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const data = await safeJson(request);
+      if (!data || typeof data.conversation_id !== "string" || data.conversation_id.length > 200 || typeof data.text !== "string") return respond({ok:false,error:"invalid_request"},400);
+      const text = data.text.trim();
+      if (!text || text.length > 4096) return respond({ok:false,error:"message_length_invalid",max_length:4096},400);
+      const conv = await env.DB.prepare("SELECT id,source,peer_id FROM conversations WHERE id=?").bind(data.conversation_id).first();
+      if (!conv) return respond({ok:false,error:"conversation_not_found"},404);
+      if (conv.source !== "bot") return respond({ok:false,error:"unsupported_source"},409);
+      try {
+        const tg = await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:conv.peer_id,text})});
+        const result = await tg.json();
+        if (!tg.ok || !result.ok) return respond({ok:false,error:"telegram_send_failed",description:result.description || "Telegram API error"},502);
+        const msg=result.result, sentAt=new Date((msg.date || Math.floor(Date.now()/1000))*1000).toISOString();
+        await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'out','مدیرینو',?,?)").bind(id(),conv.id,String(msg.message_id),text,sentAt).run();
+        await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(sentAt,conv.id).run();
+        return respond({ok:true,sent:true,message_id:msg.message_id});
+      } catch { return respond({ok:false,error:"telegram_or_storage_unavailable"},502); }
+    }
+
     return respond({ ok: false, error: "not_found" }, 404);
   }
 };
@@ -112,6 +156,8 @@ async function telegramAdminCall(env, method, body, respond) {
     return respond({ ok: false, error: "telegram_api_unavailable" }, 502);
   }
 }
+
+async function safeJson(request) { try { return await request.json(); } catch { return null; } }
 
 function authorized(request, env) {
   if (!env.ADMIN_API_KEY) return false;
