@@ -51,7 +51,12 @@ export default {
       const peerId = String(message.chat.id);
       const conversationId = "bot:" + peerId;
       const sentAt = new Date((message.date || Math.floor(Date.now()/1000))*1000).toISOString();
-      const body = message.text || message.caption || (message.photo ? "[تصویر]" : "[پیام چندرسانه‌ای]");
+      const media = message.photo?.at(-1) ? {type:"photo",file_id:message.photo.at(-1).file_id,file_name:null,mime_type:"image/jpeg",file_size:message.photo.at(-1).file_size||null} :
+        message.document ? {type:"document",file_id:message.document.file_id,file_name:message.document.file_name||"فایل",mime_type:message.document.mime_type||"application/octet-stream",file_size:message.document.file_size||null} :
+        message.video ? {type:"video",file_id:message.video.file_id,file_name:null,mime_type:message.video.mime_type||"video/mp4",file_size:message.video.file_size||null} :
+        message.audio ? {type:"audio",file_id:message.audio.file_id,file_name:message.audio.file_name||null,mime_type:message.audio.mime_type||"audio/mpeg",file_size:message.audio.file_size||null} :
+        message.voice ? {type:"voice",file_id:message.voice.file_id,file_name:null,mime_type:"audio/ogg",file_size:message.voice.file_size||null} : null;
+      const body = message.text || message.caption || (media ? "["+media.type+"]" : "[پیام چندرسانه‌ای]");
       const sender = message.from || {};
       const title = [sender.first_name, sender.last_name].filter(Boolean).join(" ") || message.chat.title || "کاربر تلگرام";
       const externalId = String(message.message_id || id());
@@ -65,6 +70,11 @@ export default {
         } else {
           await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'in',?,?,?)").bind(id(),conversationId,externalId,title,body,sentAt).run();
         }
+        if(media) {
+          const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
+          if(saved) await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(saved.id,media.type,media.file_id,media.file_name,media.mime_type,media.file_size).run();
+        }
+        await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
 return respond({ ok: true, stored: true });
       } catch {
         try { await env.DB.prepare("DELETE FROM webhook_events WHERE id=?").bind(updateId).run(); } catch {}
@@ -83,13 +93,27 @@ return respond({ ok: true, stored: true });
       const { results } = await env.DB.prepare(sql).bind(...args).all();
       return respond({ ok: true, conversations: results });
     }
+    if (url.pathname.startsWith("/api/media/") && request.method === "GET") {
+      if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const messageId=decodeURIComponent(url.pathname.split("/").pop());
+      const a=await env.DB.prepare("SELECT file_id,file_name,mime_type FROM message_attachments WHERE message_id=?").bind(messageId).first();
+      if(!a) return respond({ok:false,error:"media_not_found"},404);
+      try {
+        const tg=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(a.file_id));
+        const meta=await tg.json(); if(!meta.ok) return respond({ok:false,error:"telegram_file_unavailable"},502);
+        const file=await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+meta.result.file_path);
+        if(!file.ok) return respond({ok:false,error:"media_download_failed"},502);
+        const headers=new Headers({"content-type":a.mime_type||file.headers.get("content-type")||"application/octet-stream","cache-control":"private, no-store","access-control-allow-origin":env.ALLOWED_ORIGIN||"https://vipvpn0511.github.io"});
+        return new Response(file.body,{status:200,headers:headers});
+      } catch { return respond({ok:false,error:"media_unavailable"},502); }
+    }
     if (url.pathname === "/api/messages" && request.method === "GET") {
       if (!env.DB) return respond({ ok: false, error: "database_not_configured" }, 503);
       if (!await authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
       const conversationId = url.searchParams.get("conversation_id");
       if (!conversationId || conversationId.length > 200) return respond({ ok: false, error: "conversation_id_required" }, 400);
       const { results } = await env.DB.prepare(
-        "SELECT id,external_id,direction,sender_name,body,sent_at FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 100"
+        "SELECT m.id,m.external_id,m.direction,m.sender_name,m.body,m.sent_at,a.media_type,a.file_name,a.mime_type,a.file_size FROM messages m LEFT JOIN message_attachments a ON a.message_id=m.id WHERE m.conversation_id=? ORDER BY m.sent_at DESC LIMIT 100"
       ).bind(conversationId).all();
       return respond({ ok: true, messages: results.reverse() });
     }
