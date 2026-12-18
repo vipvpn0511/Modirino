@@ -279,7 +279,7 @@ export default {
       const conversationId = url.searchParams.get("conversation_id");
       if (!conversationId || conversationId.length > 200) return respond({ ok: false, error: "conversation_id_required" }, 400);
       const { results } = await env.DB.prepare(
-        "SELECT m.id,m.external_id,m.direction,m.sender_name,m.body,m.sent_at,a.media_type,a.file_name,a.mime_type,a.file_size FROM messages m LEFT JOIN message_attachments a ON a.message_id=m.id WHERE m.conversation_id=? ORDER BY m.sent_at DESC LIMIT 100"
+        "SELECT m.id,m.external_id,m.direction,m.sender_name,m.body,m.sent_at,a.media_type,a.file_name,a.mime_type,a.file_size,k.matched_keywords,k.category AS keyword_category FROM messages m LEFT JOIN message_attachments a ON a.message_id=m.id LEFT JOIN keyword_alerts k ON k.conversation_id=m.conversation_id AND k.external_id=m.external_id WHERE m.conversation_id=? ORDER BY m.sent_at DESC LIMIT 100"
       ).bind(conversationId).all();
       return respond({ ok: true, messages: results.reverse() });
     }
