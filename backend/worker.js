@@ -193,7 +193,7 @@ return respond({ ok: true, stored: true });
       if(!conv) return respond({ok:false,error:"conversation_not_found"},404);
       if(conv.source!=="bot") return respond({ok:false,error:"unsupported_source"},409);
       const mime=file.type||"application/octet-stream";
-      const mediaType=mime.startsWith("image/")?"photo":mime.startsWith("video/")?"video":"document";
+      const mediaType=mime.startsWith("image/")&&file.size<=10*1024*1024?"photo":mime.startsWith("video/")?"video":"document";
       const method=mediaType==="photo"?"sendPhoto":mediaType==="video"?"sendVideo":"sendDocument";
       const field=mediaType==="photo"?"photo":mediaType==="video"?"video":"document";
       try {
