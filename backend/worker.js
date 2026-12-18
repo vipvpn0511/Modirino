@@ -64,15 +64,20 @@ export default {
         ).bind(id(), conversationId, externalId, title, body, sentAt).run();
 return respond({ ok: true, stored: true });
       } catch {
+        try { await env.DB.prepare("DELETE FROM webhook_events WHERE id=?").bind(updateId).run(); } catch {}
         return respond({ ok: false, error: "storage_failed" }, 500);
       }
     }
     if (url.pathname === "/api/conversations" && request.method === "GET") {
       if (!env.DB) return respond({ ok: false, error: "database_not_configured" }, 503);
       if (!authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
-      const { results } = await env.DB.prepare(
-        "SELECT id,source,peer_id,title,username,last_message_at,unread_count,is_archived FROM conversations ORDER BY last_message_at DESC LIMIT 100"
-      ).all();
+      const archived = url.searchParams.get("archived") === "1" ? 1 : 0;
+      const q = (url.searchParams.get("q") || "").trim().slice(0,100);
+      let sql = "SELECT id,source,peer_id,title,username,last_message_at,unread_count,is_archived FROM conversations WHERE is_archived=? ";
+      const args = [archived];
+      if (q) { sql += "AND (title LIKE ? OR username LIKE ? OR peer_id LIKE ?) "; args.push("%"+q+"%","%"+q+"%","%"+q+"%"); }
+      sql += "ORDER BY last_message_at DESC LIMIT 100";
+      const { results } = await env.DB.prepare(sql).bind(...args).all();
       return respond({ ok: true, conversations: results });
     }
     if (url.pathname === "/api/messages" && request.method === "GET") {
@@ -83,7 +88,7 @@ return respond({ ok: true, stored: true });
       const { results } = await env.DB.prepare(
         "SELECT id,external_id,direction,sender_name,body,sent_at FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 100"
       ).bind(conversationId).all();
-      return respond({ ok: true, messages: results });
+      return respond({ ok: true, messages: results.reverse() });
     }
 
     if (url.pathname === "/api/stats" && request.method === "GET") {
