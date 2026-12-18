@@ -1,4 +1,4 @@
-const CACHE = "modirino-shell-v4";
+const CACHE = "modirino-shell-v5";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
