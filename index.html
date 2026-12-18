@@ -20,12 +20,48 @@
     .filterrow{display:flex;gap:7px;align-items:center;margin:8px 0;flex-wrap:wrap}.filterrow select{flex:1;min-width:110px;background:#0d110f;color:#f5f2e9;border:1px solid #343d37;border-radius:10px;padding:9px;font:inherit;font-size:12px}.filterrow label{font-size:11px;color:#c7c9c2;display:flex;gap:5px;align-items:center}.mini-btn{border:1px solid #66532f;background:#20241f;color:#e2c47d;border-radius:10px;padding:8px 10px;font:inherit;font-size:11px;cursor:pointer}.filepick{display:none}.composer{align-items:flex-end}.composer .btn{white-space:nowrap}
 
 
+
+    /* Modirino glass interface */
+    :root{color-scheme:dark;--bg:#070d1b;--panel:rgba(16,29,53,.72);--panel2:rgba(25,43,73,.72);--line:rgba(142,181,235,.22);--gold:#70bfff;--muted:#a9bad4;--white:#edf5ff;--green:#45e6a1;--accent:#168cff}
+    body{background:radial-gradient(ellipse at 82% 0%,#1455a055,transparent 36%),radial-gradient(ellipse at 12% 20%,#123b7355,transparent 32%),linear-gradient(145deg,#050a16,#0a1427 55%,#07101f);color:var(--white)}
+    .logo{border:1px solid #68baff88;border-radius:16px;background:linear-gradient(145deg,#1b4977aa,#0b1830cc);color:#9ed8ff;box-shadow:inset 0 1px #ffffff22,0 8px 26px #007bff22}
+    .status{border:1px solid #2ddc9b55;background:#0d493544;color:#73f4bd}
+    .hero,.stat,.card,.login-card,.panel,.channel{background:linear-gradient(145deg,rgba(31,56,91,.62),rgba(9,20,39,.76));border:1px solid var(--line);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:inset 0 1px 0 #ffffff12,0 16px 38px #0003}
+    .hero{border-color:#53aaff55;background:linear-gradient(115deg,#123b6877,#101d35bb 62%,#111d33bb)}
+    .hero p{color:#c3d5ec}.gold,.stat b{color:#7dc8ff}
+    .stat{border-radius:20px}.stat b{font-weight:800}
+    .workspace{gap:16px}.panel{border-radius:22px}.channel{border-radius:16px}
+    .btn,.login-card button,.action{border:1px solid #69bfff88;background:linear-gradient(135deg,#36aaff,#0867d8);color:#fff;border-radius:13px;box-shadow:0 6px 20px #087eff33}
+    .btn.secondary,.mini-btn{background:rgba(29,48,77,.75);color:#d8eaff;border:1px solid #83b9ee44;box-shadow:none}
+    .tabs button{background:rgba(20,38,64,.78);color:#b6c8df;border-color:#759bc533}
+    .tabs button.active{color:#8bd0ff;border-color:#48aaff;background:#12477a88}
+    .conv{color:#edf5ff}.conv.active,.conv:hover{background:#1b477466;border-color:#4caeff66}
+    .bubble{background:#143c3977;border-color:#36cda655}.bubble.out{background:#103c7077;border-color:#56aaff66}
+    .login-card input,.searchbox,.reply,.filterrow select{background:rgba(5,14,29,.72);color:var(--white);border:1px solid #83b9ee44}
+    .chathead,.composer{border-color:var(--line)}
+    .theme-toggle{border:1px solid #7db8ee55;background:#102441aa;color:#e5f4ff;border-radius:12px;padding:9px 12px;cursor:pointer;font-size:12px}
+    .theme-toggle:hover{border-color:#69bfff}
+    html[data-theme="light"]{color-scheme:light;--bg:#eaf1fa;--panel:rgba(255,255,255,.82);--panel2:#fff;--line:rgba(48,91,145,.18);--gold:#1768b5;--muted:#61748c;--white:#14243a;--green:#07885b;--accent:#087be8}
+    html[data-theme="light"] body{background:radial-gradient(ellipse at 85% 0%,#b8dcff99,transparent 38%),linear-gradient(145deg,#f3f7fc,#e5eef9);color:var(--white)}
+    html[data-theme="light"] .hero,html[data-theme="light"] .stat,html[data-theme="light"] .card,html[data-theme="light"] .login-card,html[data-theme="light"] .panel,html[data-theme="light"] .channel{background:rgba(255,255,255,.78);border-color:#b9cde3;box-shadow:0 12px 30px #24466b12}
+    html[data-theme="light"] .hero{background:linear-gradient(120deg,#d9ecff,#f9fcff)}
+    html[data-theme="light"] .hero p,html[data-theme="light"] .conv,html[data-theme="light"] .feature{color:#243b58}
+    html[data-theme="light"] .login-card input,html[data-theme="light"] .searchbox,html[data-theme="light"] .reply,html[data-theme="light"] .filterrow select{background:#f7faff;color:#14243a;border-color:#bfd0e3}
+    html[data-theme="light"] .btn.secondary,html[data-theme="light"] .mini-btn,html[data-theme="light"] .tabs button{background:#edf4fc;color:#24415f;border-color:#c5d6e8}
+    html[data-theme="light"] .tabs button.active{background:#d9ecff;color:#075cae;border-color:#78b8f1}
+    html[data-theme="light"] .conv.active,html[data-theme="light"] .conv:hover{background:#e2f1ff;border-color:#9bc9f2}
+    html[data-theme="light"] .bubble{background:#e5f6ef;color:#183b32;border-color:#b8e3d3}
+    html[data-theme="light"] .bubble.out{background:#e0efff;color:#16385f;border-color:#b3d3f5}
+    html[data-theme="light"] .chathead,html[data-theme="light"] .composer{border-color:#d0deec}
+    html[data-theme="light"] .theme-toggle{background:#fff;color:#1c4774;border-color:#b7cde3}
+    @media(max-width:760px){.topbar>div:last-child{flex-wrap:wrap;justify-content:flex-end}.theme-toggle{padding:8px 10px}}
+
   </style>
 </head>
 <body>
-<section class="login-wrap" id="login"><div class="login-card"><div class="brand"><div class="logo">م</div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">مرکز مدیریت پیام‌های تلگرام</div></div></div><h2 style="font-size:17px">ورود امن مدیر</h2><p class="muted" style="line-height:2">کلید مدیریتی Worker را وارد کن. کلید فقط تا زمان باز بودن همین صفحه در حافظه نگهداری می‌شود و در مرورگر ذخیره نخواهد شد.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="loginBtn" style="width:100%;margin-top:12px">ورود با رمز پنل</button><button id="passkeyLoginBtn" class="btn secondary" type="button" style="width:100%;margin-top:9px">ورود با اثر انگشت / قفل گوشی</button><div class="err" id="loginErr"></div></div></section>
+<section class="login-wrap" id="login"><div class="login-card"><div class="brand"><div class="logo">م</div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">مرکز مدیریت پیام‌های تلگرام</div></div></div><h2 style="font-size:17px">ورود امن مدیر</h2><p class="muted" style="line-height:2">کلید مدیریتی Worker را وارد کن. کلید فقط تا زمان باز بودن همین صفحه در حافظه نگهداری می‌شود و در مرورگر ذخیره نخواهد شد.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="loginBtn" style="width:100%;margin-top:12px">ورود با رمز پنل</button><button id="loginThemeToggle" class="theme-toggle" type="button" style="width:100%;margin-top:9px">☀️ تغییر به حالت روشن</button><button id="passkeyLoginBtn" class="btn secondary" type="button" style="width:100%;margin-top:9px">ورود با اثر انگشت / قفل گوشی</button><div class="err" id="loginErr"></div></div></section>
 <main class="app hidden" id="app">
-<header class="topbar"><div class="brand"><div class="logo">م</div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">صندوق ورودی ربات تلگرام</div></div></div><div style="display:flex;gap:8px;align-items:center"><span class="status" id="status">● متصل</span><button class="btn secondary" id="refresh">بروزرسانی</button><button class="btn secondary" id="adminsBtn">مدیریت دسترسی</button><button class="btn secondary" id="notifyBtn">فعال‌سازی اعلان</button><button class="btn secondary" id="passkeyBtn">فعال‌سازی ورود با اثر انگشت</button><button class="btn secondary" id="logout">خروج امن</button></div></header>
+<header class="topbar"><div class="brand"><div class="logo">م</div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">صندوق ورودی ربات تلگرام</div></div></div><div style="display:flex;gap:8px;align-items:center"><span class="status" id="status">● متصل</span><button class="theme-toggle" id="themeToggle" type="button" aria-label="تغییر پوسته">☀️ حالت روشن</button><button class="btn secondary" id="refresh">بروزرسانی</button><button class="btn secondary" id="adminsBtn">مدیریت دسترسی</button><button class="btn secondary" id="notifyBtn">فعال‌سازی اعلان</button><button class="btn secondary" id="passkeyBtn">فعال‌سازی ورود با اثر انگشت</button><button class="btn secondary" id="logout">خروج امن</button></div></header>
 <section class="stats"><div class="stat"><b id="unread">۰</b><span>پیام خوانده‌نشده</span></div><div class="stat"><b id="count">۰</b><span>گفت‌وگوی فعال</span></div><div class="stat"><b id="total">۰</b><span>کل پیام‌ها</span></div></section>
 <section class="panel hidden" id="adminPanel" style="padding:16px;margin-bottom:12px"><h3>مدیریت ادمین‌ها و گزارش فعالیت</h3><form id="adminForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><input class="searchbox" id="adminLabel" maxlength="60" placeholder="نام ادمین جدید" style="flex:2;min-width:150px;margin:0"><select id="adminRole" class="searchbox" style="flex:1;min-width:130px;margin:0"><option value="agent">اپراتور · پاسخ‌گویی</option><option value="viewer">فقط مشاهده</option><option value="admin">مدیر · گزارش‌ها</option></select><button class="btn" type="submit">ساخت دسترسی</button></form><div class="muted" id="newAdminKey" style="overflow-wrap:anywhere;margin:8px 0"></div><div id="adminItems" class="muted">فهرست ادمین‌ها</div><h3 style="margin-top:18px">آخرین فعالیت‌ها</h3><div id="auditItems" class="muted">گزارش فعالیت‌ها</div><h3 style="margin-top:18px">عملکرد اپراتورها</h3><div id="performanceItems" class="muted">گزارش عملکرد</div><h3 style="margin-top:18px">عیب‌یابی اعلان فوری</h3><button class="btn secondary" id="pushStatusBtn" type="button">بررسی وضعیت اعلان‌ها</button><div id="pushStatusItems" class="muted" style="padding-top:10px;white-space:pre-wrap">برای مشاهده تعداد دستگاه‌های ثبت‌شده و نتیجه ارسال اعلان، دکمه را بزن.</div></section><section class="workspace"><aside class="panel list"><h3 style="margin:3px 0">گفت‌وگوها</h3><div class="tabs"><button class="active" id="inboxTab">صندوق ورودی</button><button id="archiveTab">بایگانی</button></div><input class="searchbox" id="search" placeholder="جست‌وجوی نام یا شناسه"><div class="filterrow"><select id="sourceFilter"><option value="">همه منابع</option><option value="bot">ربات تلگرام</option></select><label><input id="unreadFilter" type="checkbox"> فقط خوانده‌نشده</label><button class="mini-btn" id="clearFilters" type="button">پاک‌کردن</button></div><div class="items" id="items"><div class="empty">در حال دریافت گفتگوها…</div></div></aside>
 <section class="panel chat"><header class="chathead"><div><b id="chatTitle">یک گفتگو انتخاب کن</b><div class="muted" id="chatMeta">پیام‌ها اینجا نمایش داده می‌شوند</div></div><button class="btn secondary" id="archive" disabled>بایگانی</button></header><div class="messages" id="messages"><div class="empty">از فهرست یک گفتگو انتخاب کن.</div></div><form class="composer" id="composer"><input class="filepick" id="mediaFile" type="file" accept="image/*,video/*,.pdf,.doc,.docx,.zip,.txt"><button class="mini-btn" id="attachBtn" type="button" disabled>📎 فایل</button><textarea class="reply" id="reply" maxlength="4096" placeholder="پاسخ خود را بنویس…" disabled></textarea><button class="btn" id="send" disabled>ارسال</button></form></section></section>
@@ -92,6 +128,12 @@ el("loginBtn").onclick=login;el("passkeyLoginBtn").onclick=loginWithPasskey;el("
 el("inboxTab").onclick=function(){archived=false;selected=null;el("inboxTab").classList.add("active");el("archiveTab").classList.remove("active");loadList()};
 el("archiveTab").onclick=function(){archived=true;selected=null;el("archiveTab").classList.add("active");el("inboxTab").classList.remove("active");loadList()};
 var searchTimer;el("search").oninput=function(){clearTimeout(searchTimer);searchTimer=setTimeout(loadList,300)};
+
+function applyTheme(mode){var light=mode==="light";document.documentElement.setAttribute("data-theme",light?"light":"dark");var label=light?"🌙 حالت تیره":"☀️ حالت روشن";["themeToggle","loginThemeToggle"].forEach(function(id){var b=el(id);if(b)b.textContent=label});}
+function toggleTheme(){var next=document.documentElement.getAttribute("data-theme")==="light"?"dark":"light";try{localStorage.setItem("modirino-theme",next)}catch(e){}applyTheme(next)}
+var savedTheme="dark";try{savedTheme=localStorage.getItem("modirino-theme")||"dark"}catch(e){}applyTheme(savedTheme);
+["themeToggle","loginThemeToggle"].forEach(function(id){var b=el(id);if(b)b.addEventListener("click",toggleTheme)});
+
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(function(){});
 })();
 </script></body></html>
