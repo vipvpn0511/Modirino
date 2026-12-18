@@ -1,3 +1,4 @@
+import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from "@simplewebauthn/server";
 const json = (data, status = 200, env = {}) => new Response(JSON.stringify(data), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env) }
@@ -18,6 +19,84 @@ export default {
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
       return respond({ ok: true, service: "modirino-api", version: "0.5.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY) });
+    }
+
+
+    if (url.pathname === "/api/passkeys/available" && request.method === "GET") {
+      const row = await env.DB.prepare("SELECT COUNT(*) AS total FROM passkeys WHERE active=1").first();
+      return respond({ok:true,available:Number(row?.total||0)>0});
+    }
+    if (url.pathname === "/api/passkeys/register/options" && request.method === "POST") {
+      const actor=await authenticate(request,env);
+      if(!actor || actor.id!=="legacy-owner") return respond({ok:false,error:"owner_login_required"},403);
+      const existing=await env.DB.prepare("SELECT credential_id,transports FROM passkeys WHERE user_id=? AND active=1").bind(actor.id).all();
+      const options=await generateRegistrationOptions({
+        rpName:"مدیرینو",rpID:"vipvpn0511.github.io",
+        userID:new TextEncoder().encode(actor.id),userName:"owner@modirino",userDisplayName:"مالک مدیرینو",
+        attestationType:"none",userVerification:"preferred",
+        authenticatorSelection:{residentKey:"required",userVerification:"preferred"},
+        excludeCredentials:(existing.results||[]).map(x=>({id:x.credential_id,transports:JSON.parse(x.transports||"[]")}))
+      });
+      const challengeId=id();
+      await env.DB.prepare("INSERT INTO passkey_challenges(id,challenge,purpose,user_id,expires_at) VALUES(?,?,'register',?,datetime('now','+5 minutes'))").bind(challengeId,options.challenge,actor.id).run();
+      return respond({ok:true,challengeId,options});
+    }
+    if (url.pathname === "/api/passkeys/register/verify" && request.method === "POST") {
+      const actor=await authenticate(request,env);
+      if(!actor || actor.id!=="legacy-owner") return respond({ok:false,error:"owner_login_required"},403);
+      const data=await safeJson(request);
+      if(!data?.challengeId || !data?.response) return respond({ok:false,error:"invalid_request"},400);
+      const challenge=await env.DB.prepare("SELECT challenge FROM passkey_challenges WHERE id=? AND purpose='register' AND user_id=? AND expires_at>datetime('now')").bind(String(data.challengeId),actor.id).first();
+      if(!challenge) return respond({ok:false,error:"challenge_expired"},400);
+      await env.DB.prepare("DELETE FROM passkey_challenges WHERE id=?").bind(String(data.challengeId)).run();
+      try {
+        const verification=await verifyRegistrationResponse({response:data.response,expectedChallenge:challenge.challenge,expectedOrigin:"https://vipvpn0511.github.io",expectedRPID:"vipvpn0511.github.io"});
+        if(!verification.verified || !verification.registrationInfo) return respond({ok:false,error:"passkey_verification_failed"},400);
+        const info=verification.registrationInfo, credential=info.credential;
+        const transports=Array.isArray(credential.transports)?credential.transports:[];
+        await env.DB.prepare("INSERT INTO passkeys(credential_id,user_id,public_key,counter,transports,device_type,backed_up,active,created_at) VALUES(?,?,?,?,?,?,?,1,CURRENT_TIMESTAMP) ON CONFLICT(credential_id) DO UPDATE SET public_key=excluded.public_key,counter=excluded.counter,transports=excluded.transports,device_type=excluded.device_type,backed_up=excluded.backed_up,active=1").bind(credential.id,actor.id,bytesToB64u(credential.publicKey),Number(credential.counter||0),JSON.stringify(transports),info.credentialDeviceType||"unknown",info.credentialBackedUp?1:0).run();
+        await audit(env,actor,"passkey.register",credential.id,{device_type:info.credentialDeviceType||"unknown"});
+        return respond({ok:true,registered:true});
+      } catch(error) {
+        return respond({ok:false,error:"passkey_verification_failed",description:String(error?.message||"Verification failed").slice(0,180)},400);
+      }
+    }
+    if (url.pathname === "/api/passkeys/login/options" && request.method === "POST") {
+      const {results}=await env.DB.prepare("SELECT credential_id,transports FROM passkeys WHERE active=1").all();
+      if(!results?.length) return respond({ok:false,error:"no_passkeys_registered"},404);
+      const options=await generateAuthenticationOptions({rpID:"vipvpn0511.github.io",allowCredentials:results.map(x=>({id:x.credential_id,transports:JSON.parse(x.transports||"[]")})),userVerification:"preferred"});
+      const challengeId=id();
+      await env.DB.prepare("INSERT INTO passkey_challenges(id,challenge,purpose,user_id,expires_at) VALUES(?,?,'login','legacy-owner',datetime('now','+5 minutes'))").bind(challengeId,options.challenge).run();
+      return respond({ok:true,challengeId,options});
+    }
+    if (url.pathname === "/api/passkeys/login/verify" && request.method === "POST") {
+      const data=await safeJson(request);
+      if(!data?.challengeId || !data?.response?.id) return respond({ok:false,error:"invalid_request"},400);
+      const challenge=await env.DB.prepare("SELECT challenge FROM passkey_challenges WHERE id=? AND purpose='login' AND expires_at>datetime('now')").bind(String(data.challengeId)).first();
+      if(!challenge) return respond({ok:false,error:"challenge_expired"},400);
+      await env.DB.prepare("DELETE FROM passkey_challenges WHERE id=?").bind(String(data.challengeId)).run();
+      const passkey=await env.DB.prepare("SELECT credential_id,user_id,public_key,counter,transports FROM passkeys WHERE credential_id=? AND active=1").bind(String(data.response.id)).first();
+      if(!passkey) return respond({ok:false,error:"passkey_not_found"},401);
+      try {
+        const verification=await verifyAuthenticationResponse({
+          response:data.response,expectedChallenge:challenge.challenge,expectedOrigin:"https://vipvpn0511.github.io",expectedRPID:"vipvpn0511.github.io",
+          credential:{id:passkey.credential_id,publicKey:b64uToBytes(passkey.public_key),counter:Number(passkey.counter||0),transports:JSON.parse(passkey.transports||"[]")}
+        });
+        if(!verification.verified) return respond({ok:false,error:"passkey_verification_failed"},401);
+        await env.DB.prepare("UPDATE passkeys SET counter=? WHERE credential_id=?").bind(Number(verification.authenticationInfo.newCounter||0),passkey.credential_id).run();
+        const sessionToken=bytesToB64u(crypto.getRandomValues(new Uint8Array(32)));
+        const expiresAt=new Date(Date.now()+12*60*60*1000).toISOString();
+        await env.DB.prepare("INSERT INTO admin_sessions(token_hash,admin_id,expires_at,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP)").bind(await sha256(sessionToken),passkey.user_id,expiresAt).run();
+        await audit(env,{id:passkey.user_id,label:"مالک اصلی",role:"owner"},"passkey.login",passkey.credential_id,{});
+        return respond({ok:true,token:sessionToken,expiresAt});
+      } catch(error) {
+        return respond({ok:false,error:"passkey_verification_failed",description:String(error?.message||"Verification failed").slice(0,180)},401);
+      }
+    }
+    if (url.pathname === "/api/auth/logout" && request.method === "POST") {
+      const supplied=(request.headers.get("Authorization")||"").replace(/^Bearer\s+/i,"").trim();
+      if(supplied && env.DB) await env.DB.prepare("DELETE FROM admin_sessions WHERE token_hash=?").bind(await sha256(supplied)).run();
+      return respond({ok:true});
     }
 
     // Admin-only Telegram setup. Bot credentials are read from Worker secrets and never returned.
@@ -379,6 +458,11 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS message_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,media_type TEXT NOT NULL,file_id TEXT NOT NULL,file_name TEXT,mime_type TEXT,file_size INTEGER)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (credential_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,public_key TEXT NOT NULL,counter INTEGER NOT NULL DEFAULT 0,transports TEXT,device_type TEXT,backed_up INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id,active)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY,challenge TEXT NOT NULL,purpose TEXT NOT NULL,user_id TEXT NOT NULL,expires_at TEXT NOT NULL)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS admin_sessions (token_hash TEXT PRIMARY KEY,admin_id TEXT NOT NULL,expires_at TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)").run();
   })();
   return schemaReady;
 }
@@ -391,6 +475,8 @@ async function authenticate(request,env) {
   if(!token) return null;
   if(env.ADMIN_API_KEY && constantTimeEqual(token,env.ADMIN_API_KEY.trim())) return {id:"legacy-owner",label:"مالک اصلی",role:"owner"};
   if(!env.DB) return null;
+  const session=await env.DB.prepare("SELECT admin_id FROM admin_sessions WHERE token_hash=? AND expires_at>datetime('now')").bind(await sha256(token)).first();
+  if(session?.admin_id==="legacy-owner") return {id:"legacy-owner",label:"مالک اصلی",role:"owner"};
   const admin=await env.DB.prepare("SELECT id,label,role FROM admins WHERE key_hash=? AND active=1").bind(await sha256(token)).first();
   if(!admin) return null;
   await env.DB.prepare("UPDATE admins SET last_used_at=CURRENT_TIMESTAMP WHERE id=?").bind(admin.id).run();
