@@ -193,7 +193,7 @@ export default {
       const q = (url.searchParams.get("q") || "").trim().slice(0,100);
       const unreadOnly = url.searchParams.get("unread") === "1";
       const source = (url.searchParams.get("source") || "").slice(0,20);
-      let sql = "SELECT id,source,peer_id,title,username,last_message_at,unread_count,is_archived FROM conversations WHERE is_archived=? ";
+      let sql = "SELECT c.id,c.source,c.peer_id,c.title,c.username,c.last_message_at,c.unread_count,c.is_archived,(SELECT m.body FROM messages m WHERE m.conversation_id=c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_message_text,(SELECT m.sender_name FROM messages m WHERE m.conversation_id=c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_message_sender,(SELECT m.direction FROM messages m WHERE m.conversation_id=c.id ORDER BY m.sent_at DESC LIMIT 1) AS last_message_direction FROM conversations c WHERE c.is_archived=? ";
       const args = [archived];
       if (q) { sql += "AND (title LIKE ? OR username LIKE ? OR peer_id LIKE ?) "; args.push("%"+q+"%","%"+q+"%","%"+q+"%"); }
       if (unreadOnly) sql += "AND unread_count>0 ";
