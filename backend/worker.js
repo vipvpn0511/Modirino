@@ -76,12 +76,26 @@ export default {
           if(saved) await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(saved.id,media.type,media.file_id,media.file_name,media.mime_type,media.file_size).run();
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
-return respond({ ok: true, stored: true });
+        try { await sendPushToAll(env,{title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/"}); } catch {}
+        return respond({ ok: true, stored: true });
       } catch {
         try { await env.DB.prepare("DELETE FROM webhook_events WHERE id=?").bind(updateId).run(); } catch {}
         return respond({ ok: false, error: "storage_failed" }, 500);
       }
     }
+    if (url.pathname === "/api/push/public-key" && request.method === "GET") {
+      return respond({ok:true,publicKey:VAPID_PUBLIC_KEY});
+    }
+    if (url.pathname === "/api/push/subscribe" && request.method === "POST") {
+      if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const data=await safeJson(request), sub=data?.subscription;
+      if(!sub || typeof sub.endpoint!=="string" || !sub.endpoint.startsWith("https://") || typeof sub.keys?.p256dh!=="string" || typeof sub.keys?.auth!=="string") return respond({ok:false,error:"invalid_subscription"},400);
+      await env.DB.prepare("INSERT INTO push_subscriptions(endpoint,p256dh,auth,created_at) VALUES(?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,auth=excluded.auth,created_at=CURRENT_TIMESTAMP").bind(sub.endpoint,sub.keys.p256dh,sub.keys.auth).run();
+      await audit(env,actor,"push.subscribe",sub.endpoint.slice(0,120),{});
+      return respond({ok:true,subscribed:true});
+    }
+
     if (url.pathname === "/api/conversations" && request.method === "GET") {
       if (!env.DB) return respond({ ok: false, error: "database_not_configured" }, 503);
       if (!await authorized(request, env)) return respond({ ok: false, error: "unauthorized" }, 401);
@@ -268,6 +282,66 @@ async function telegramAdminCall(env, method, body, respond) {
   }
 }
 
+
+const VAPID_PUBLIC_KEY = "BBzQLuUNDPJn3A01tPCVRdUMbK4tJUtsa3lTyH6bOM6dMkawN2UAMB_gYnXPWtsXDB7L6Y75BVQywYQXKxRUnNI";
+const VAPID_X = "HNAu5Q0M8mfcDTW08JVF1Qxsri0lS2xreVPIfps4zp0";
+const VAPID_Y = "MkawN2UAMB_gYnXPWtsXDB7L6Y75BVQywYQXKxRUnNI";
+const te = new TextEncoder();
+function b64uToBytes(value) { const s=value.replace(/-/g,"+").replace(/_/g,"/"); const raw=atob(s+"=".repeat((4-s.length%4)%4)); return Uint8Array.from(raw,c=>c.charCodeAt(0)); }
+function bytesToB64u(bytes) { let raw=""; for(const b of bytes) raw+=String.fromCharCode(b); return btoa(raw).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_"); }
+function concatBytes(...parts) { const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0)); let offset=0; for(const p of parts){out.set(p,offset);offset+=p.length;} return out; }
+async function hkdf(secret,salt,info,length) {
+  const key=await crypto.subtle.importKey("raw",secret,"HKDF",false,["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:"HKDF",hash:"SHA-256",salt,info},key,length*8));
+}
+async function encryptWebPush(payload,p256dh,auth) {
+  const clientPub=b64uToBytes(p256dh), clientAuth=b64uToBytes(auth);
+  const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
+  const localPub=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
+  const remoteKey=await crypto.subtle.importKey("raw",clientPub,{name:"ECDH",namedCurve:"P-256"},false,[]);
+  const shared=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:remoteKey},pair.privateKey,256));
+  const authInfo=concatBytes(te.encode("WebPush: info\0"),clientPub,localPub);
+  const ikm=await hkdf(shared,clientAuth,authInfo,32);
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  const cek=await hkdf(ikm,salt,te.encode("Content-Encoding: aes128gcm\0"),16);
+  const nonce=await hkdf(ikm,salt,te.encode("Content-Encoding: nonce\0"),12);
+  const key=await crypto.subtle.importKey("raw",cek,{name:"AES-GCM"},false,["encrypt"]);
+  const plaintext=concatBytes(te.encode(payload),new Uint8Array([2]));
+  const encrypted=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:nonce},key,plaintext));
+  const rs=new Uint8Array([0,0,16,0]);
+  return concatBytes(salt,rs,new Uint8Array([localPub.length]),localPub,encrypted);
+}
+async function createVapidJwt(endpoint,env) {
+  if(!env.VAPID_PRIVATE_KEY) throw new Error("VAPID_PRIVATE_KEY missing");
+  const aud=new URL(endpoint).origin, now=Math.floor(Date.now()/1000);
+  const header=bytesToB64u(te.encode(JSON.stringify({typ:"JWT",alg:"ES256"})));
+  const claims=bytesToB64u(te.encode(JSON.stringify({aud,exp:now+12*60*60,sub:"https://github.com/vipvpn0511"})));
+  const unsigned=header+"."+claims;
+  const jwk={kty:"EC",crv:"P-256",x:VAPID_X,y:VAPID_Y,d:env.VAPID_PRIVATE_KEY,ext:true,key_ops:["sign"]};
+  const key=await crypto.subtle.importKey("jwk",jwk,{name:"ECDSA",namedCurve:"P-256"},false,["sign"]);
+  const signature=new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},key,te.encode(unsigned)));
+  if(signature.length!==64) throw new Error("Unexpected ES256 signature format");
+  return unsigned+"."+bytesToB64u(signature);
+}
+async function sendOnePush(sub,payload,env) {
+  const body=await encryptWebPush(JSON.stringify(payload),sub.p256dh,sub.auth);
+  const jwt=await createVapidJwt(sub.endpoint,env);
+  return fetch(sub.endpoint,{method:"POST",headers:{
+    "Authorization":"vapid t="+jwt+", k="+VAPID_PUBLIC_KEY,
+    "TTL":"86400","Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm"
+  },body});
+}
+async function sendPushToAll(env,payload) {
+  if(!env.VAPID_PRIVATE_KEY || !env.DB) return;
+  const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions LIMIT 200").all();
+  for(const sub of results||[]) {
+    try {
+      const response=await sendOnePush(sub,payload,env);
+      if(response.status===404 || response.status===410) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();
+    } catch {}
+  }
+}
+
 async function safeJson(request) { try { return await request.json(); } catch { return null; } }
 
 let schemaReady;
@@ -277,6 +351,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,actor_label TEXT NOT NULL,action TEXT NOT NULL,target TEXT,details TEXT,created_at TEXT)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS message_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,media_type TEXT NOT NULL,file_id TEXT NOT NULL,file_name TEXT,mime_type TEXT,file_size INTEGER)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
   })();
   return schemaReady;
 }
