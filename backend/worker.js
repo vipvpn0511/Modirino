@@ -21,7 +21,7 @@ export default {
       return new Response(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیرینو | راه‌اندازی تلگرام</title><style>body{margin:0;background:#101014;color:#f5f1e8;font:16px sans-serif;display:grid;place-items:center;min-height:100vh}.card{width:min(90%,420px);box-sizing:border-box;padding:26px;border:1px solid #6d5930;border-radius:22px;background:#1b1a1b}h2{color:#e6c477}input,button{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;margin:9px 0;font-size:15px}input{background:#101014;border:1px solid #555;color:white}button{background:#d6b66c;border:0;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bce6c5}</style><main class="card"><h2>مدیرینو | اتصال ربات</h2><p>کلید مدیریتی را وارد کن تا Webhook ربات ثبت شود. کلید فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="set">ثبت اتصال ربات</button><button id="check">بررسی وضعیت اتصال</button><pre id="out">آماده</pre><script>const out=document.getElementById('out'),key=document.getElementById('key');async function call(path,method){if(!key.value){out.textContent='ابتدا کلید مدیریتی را وارد کن.';return}out.textContent='در حال بررسی...';try{const r=await fetch(path,{method,headers:{'Authorization':'Bearer '+key.value}});const d=await r.json();out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent='خطا در ارتباط با سرور'}}document.getElementById('set').onclick=()=>call('/api/admin/telegram/set-webhook','POST');document.getElementById('check').onclick=()=>call('/api/admin/telegram/webhook-info','GET');</script></main></html>`, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return respond({ ok: true, service: "modirino-api", version: "0.7.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY) });
+      return respond({ ok: true, service: "modirino-api", version: "0.7.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY), fcm_configured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON) });
     }
 
 
@@ -216,7 +216,8 @@ export default {
       const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM push_subscriptions").first();
       const {results}=await env.DB.prepare("SELECT details,created_at FROM audit_logs WHERE action='push.delivery' ORDER BY created_at DESC LIMIT 10").all();
-      return respond({ok:true,subscriptions:Number(count?.total||0),recent:results||[]});
+      const fcmCount=await env.DB.prepare("SELECT COUNT(*) AS total FROM fcm_devices").first();
+      return respond({ok:true,subscriptions:Number(count?.total||0),fcm_devices:Number(fcmCount?.total||0),fcm_configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),recent:results||[]});
     }
 
 
@@ -496,30 +497,76 @@ async function sendOnePush(sub,payload,env) {
     "TTL":"86400","Content-Type":"application/octet-stream","Content-Encoding":"aes128gcm"
   },body});
 }
-async function sendPushToAll(env,payload) {
-  if(!env.DB) throw new Error("database_not_configured");
-  if(!env.VAPID_PRIVATE_KEY) throw new Error("vapid_private_key_missing");
-  const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions LIMIT 200").all();
-  const report={attempted:(results||[]).length,sent:0,failed:0,removed:0,details:[]};
-  for(const sub of results||[]) {
-    let host="unknown";
-    try { host=new URL(sub.endpoint).hostname; } catch {}
+function base64UrlBytes(bytes) {
+  let binary=""; for(const b of bytes) binary+=String.fromCharCode(b);
+  return btoa(binary).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+}
+function base64UrlText(value) { return base64UrlBytes(new TextEncoder().encode(value)); }
+function pemToBytes(pem) {
+  const clean=String(pem||"").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g,"");
+  const raw=atob(clean); return Uint8Array.from(raw,c=>c.charCodeAt(0));
+}
+async function fcmAccessToken(service) {
+  const now=Math.floor(Date.now()/1000);
+  const header=base64UrlText(JSON.stringify({alg:"RS256",typ:"JWT"}));
+  const claim=base64UrlText(JSON.stringify({iss:service.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
+  const unsigned=header+"."+claim;
+  const key=await crypto.subtle.importKey("pkcs8",pemToBytes(service.private_key),{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const signature=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned));
+  const assertion=unsigned+"."+base64UrlBytes(new Uint8Array(signature));
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})});
+  const data=await response.json();
+  if(!response.ok||!data.access_token) throw new Error("fcm_oauth_failed:"+String(data.error_description||data.error||response.status).slice(0,160));
+  return data.access_token;
+}
+async function sendFcmToAll(env,payload) {
+  if(!env.FCM_SERVICE_ACCOUNT_JSON) return {configured:false,attempted:0,sent:0,failed:0};
+  let service;
+  try { service=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON); } catch { throw new Error("fcm_service_account_json_invalid"); }
+  if(!service.project_id||!service.client_email||!service.private_key) throw new Error("fcm_service_account_fields_missing");
+  const {results}=await env.DB.prepare("SELECT token FROM fcm_devices LIMIT 500").all();
+  const report={configured:true,attempted:(results||[]).length,sent:0,failed:0,removed:0};
+  if(!results?.length) return report;
+  const accessToken=await fcmAccessToken(service);
+  for(const row of results) {
     try {
-      const response=await sendOnePush(sub,payload,env);
-      if(response.status>=200 && response.status<300) report.sent++;
+      const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(service.project_id)+"/messages:send",{
+        method:"POST",headers:{"authorization":"Bearer "+accessToken,"content-type":"application/json"},
+        body:JSON.stringify({message:{token:row.token,notification:{title:String(payload.title||"مدیرینو").slice(0,100),body:String(payload.body||"").slice(0,240)},data:{url:String(payload.url||"https://vipvpn0511.github.io/Modirino/")},android:{priority:"high",notification:{channel_id:"modirino_messages",sound:"default"}}}})
+      });
+      if(response.ok) report.sent++;
       else {
         report.failed++;
-        report.details.push({host,status:response.status});
+        const detail=await response.json().catch(()=>({}));
+        const code=detail?.error?.details?.[0]?.errorCode||detail?.error?.status||"FCM_ERROR";
+        if(["UNREGISTERED","INVALID_ARGUMENT"].includes(code)) {
+          await env.DB.prepare("DELETE FROM fcm_devices WHERE token=?").bind(row.token).run();
+          report.removed++;
+        }
       }
-      if(response.status===404 || response.status===410) {
-        await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run();
-        report.removed++;
-      }
-    } catch(error) {
-      report.failed++;
-      report.details.push({host,error:String(error?.message||error).slice(0,180)});
+    } catch { report.failed++; }
+  }
+  return report;
+}
+async function sendPushToAll(env,payload) {
+  if(!env.DB) throw new Error("database_not_configured");
+  const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions LIMIT 200").all();
+  const report={attempted:(results||[]).length,sent:0,failed:0,removed:0,details:[],fcm:null};
+  if(results?.length && env.VAPID_PRIVATE_KEY) {
+    for(const sub of results) {
+      let host="unknown"; try { host=new URL(sub.endpoint).hostname; } catch {}
+      try {
+        const response=await sendOnePush(sub,payload,env);
+        if(response.status>=200 && response.status<300) report.sent++;
+        else { report.failed++; report.details.push({host,status:response.status}); }
+        if(response.status===404 || response.status===410) {
+          await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=?").bind(sub.endpoint).run(); report.removed++;
+        }
+      } catch(error) { report.failed++; report.details.push({host,error:String(error?.message||error).slice(0,180)}); }
     }
   }
+  try { report.fcm=await sendFcmToAll(env,payload); }
+  catch(error) { report.fcm={configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),error:String(error?.message||error).slice(0,180)}; }
   return report;
 }
 
