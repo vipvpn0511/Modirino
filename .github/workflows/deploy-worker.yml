@@ -18,6 +18,17 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate Worker and dashboard JavaScript
+        run: |
+          node --check backend/worker.js
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];
+          if (!scripts.length) throw new Error('No dashboard script found');
+          for (const script of scripts) new Function(script[1]);
+          console.log('Worker and dashboard JavaScript syntax OK');
+          NODE
       - name: Deploy Cloudflare Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
