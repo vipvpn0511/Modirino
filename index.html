@@ -364,7 +364,10 @@ renderList=function(){
    previewLine.append(p,time);b.textContent="";b.append(line,previewLine);
  });
 };
-installSettingsPanel();\ninstallKeywordRadar();
+el("loginBtn").addEventListener("click",login);
+el("key").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();login()}});
+installSettingsPanel();
+installKeywordRadar();
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(function(){});
 })();
