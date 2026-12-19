@@ -401,7 +401,7 @@ body{background:radial-gradient(ellipse at 85% -5%,#1455a066,transparent 42%),ra
 html[data-theme="light"] .modirino-bottom-nav{background:rgba(247,251,255,.94);border-color:#b9cde3;box-shadow:0 12px 35px #24466b22}html[data-theme="light"] .modirino-bottom-nav button{color:#61748c}html[data-theme="light"] .modirino-bottom-nav button.active{background:#d9ecff;color:#075cae}html[data-theme="light"] .conv{background:#f5f9fe!important;border-color:#d7e5f3!important}html[data-theme="light"] .panel{background:rgba(255,255,255,.9)}
 @media(min-width:900px){.app{max-width:1180px!important}.workspace{display:grid;grid-template-columns:minmax(290px,.78fr) minmax(0,1.5fr)}.list{min-height:68vh}.items{max-height:calc(68vh - 150px);overflow:auto}.modirino-bottom-nav{width:500px}}
 @media(max-width:760px){.app{padding:10px 10px 100px!important}.topbar{gap:8px}.topbar>div:last-child{width:100%;justify-content:flex-start}.topbar>div:last-child .status{display:inline-flex}.topbar>div:last-child button{font-size:10px}.stats{gap:7px}.stat{min-height:74px;padding:10px 8px}.stat b{font-size:21px}.workspace{display:flex}.list{padding:11px}.items{max-height:320px;overflow:auto}.chat{min-height:58vh}.messages{min-height:38vh;max-height:48vh}.modirino-bottom-nav{height:64px}}
-</style>
+\n/* Incoming message envelope + in-app alert feedback */\n.new-message-orb{border-radius:18px!important;max-width:min(92vw,460px);padding:12px 15px!important;gap:12px!important}\n.incoming-envelope{width:48px;height:40px;flex:0 0 48px;display:grid;place-items:center;border-radius:12px;background:#ffffff20;color:#fff;box-shadow:inset 0 1px #ffffff35}\n.incoming-envelope svg{width:36px;height:28px;filter:drop-shadow(0 2px 3px #001a3a66)}\n.new-message-orb:before{content:"پیام جدید";position:absolute;top:-10px;right:14px;padding:2px 9px;border-radius:20px;background:#e8f5ff;color:#0758a8;font-size:9px;font-weight:800;box-shadow:0 3px 12px #0002}\n#app.notification-shake{animation:modirino-message-shake .72s cubic-bezier(.36,.07,.19,.97) both}\n@keyframes modirino-message-shake{0%,100%{transform:translate3d(0,0,0)}12%,36%,60%,84%{transform:translate3d(-3px,0,0)}24%,48%,72%{transform:translate3d(3px,0,0)}}\n@media(prefers-reduced-motion:reduce){#app.notification-shake{animation:none}}\n</style>
 </head>
 <body>
 <section class="login-wrap" id="login"><div class="login-card"><div class="brand"><div class="logo"><img src="./assets/modirino-icon.svg" alt="نشان مدیرینو"></div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">مرکز مدیریت پیام‌های تلگرام</div></div></div><h2 style="font-size:17px">ورود امن مدیر</h2><p class="muted" style="line-height:2">کلید مدیریتی Worker را وارد کن. کلید فقط تا زمان باز بودن همین صفحه در حافظه نگهداری می‌شود و در مرورگر ذخیره نخواهد شد.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="loginBtn" style="width:100%;margin-top:12px">ورود با رمز پنل</button><button id="loginThemeToggle" class="theme-toggle" type="button" style="width:100%;margin-top:9px">☀️ تغییر به حالت روشن</button><button id="passkeyLoginBtn" class="btn secondary" type="button" style="width:100%;margin-top:9px">ورود امن با کلید گوشی</button><button id="nativeBiometricLoginBtn" class="btn secondary hidden" type="button" style="width:100%;margin-top:9px">ورود با اثر انگشت اندروید</button><div class="err" id="loginErr"></div></div></section>
@@ -514,12 +514,13 @@ function prettyDate(v){if(!v)return "—";var d=new Date(v);if(isNaN(d.getTime()
 function showIncomingBubble(conversation){
  var old=el("newMessageOrb");if(old)old.remove();
  var b=document.createElement("button");b.id="newMessageOrb";b.className="new-message-orb";
+ var envelope=document.createElement("span");envelope.className="incoming-envelope";envelope.setAttribute("aria-hidden","true");envelope.innerHTML='<svg viewBox="0 0 48 36" role="presentation"><rect x="2" y="3" width="44" height="30" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M4 7l20 15L44 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  var label=document.createElement("span");label.style.display="grid";label.style.textAlign="right";
  var who=document.createElement("b");who.textContent=conversation.title||conversation.username||conversation.peer_id||"مخاطب جدید";
  var preview=document.createElement("small");preview.textContent=String(conversation.last_message_text||"پیام جدید دریافت شد").slice(0,72);preview.style.opacity=".88";
  label.append(who,preview);
  var count=document.createElement("span");count.className="orb-count";count.textContent=fa(conversation.unread_count||1);
- b.append(label,count);b.onclick=async function(){b.remove();await choose(conversation);if(window.matchMedia("(max-width:760px)").matches)el("messages").scrollIntoView({behavior:"smooth",block:"start"})};
+ b.append(envelope,label,count);b.onclick=async function(){b.remove();await choose(conversation);if(window.matchMedia("(max-width:760px)").matches)el("messages").scrollIntoView({behavior:"smooth",block:"start"})};
  document.body.appendChild(b);
 }
 function showContactProfile(c){
@@ -597,13 +598,25 @@ function installSettingsPanel(){
 var previousUnread=null;
 var originalRefresh=refresh;
 var knownUnread={};
+var unreadBaselineReady=false;
+var notificationAudio=null;
+function unlockNotificationAudio(){
+ try{var Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)return;if(!notificationAudio)notificationAudio=new Audio();if(notificationAudio.state==="suspended")notificationAudio.resume()}catch(_){}
+}
+document.addEventListener("pointerdown",unlockNotificationAudio,{passive:true});
+document.addEventListener("touchstart",unlockNotificationAudio,{passive:true});
+function alertIncomingMessage(){
+ var app=el("app");if(app){app.classList.remove("notification-shake");void app.offsetWidth;app.classList.add("notification-shake");setTimeout(function(){app.classList.remove("notification-shake")},850)}
+ try{if(navigator.vibrate)navigator.vibrate([180,75,180])}catch(_){}
+ try{if(notificationAudio&&notificationAudio.state==="running"){var now=notificationAudio.currentTime;[0,0.19].forEach(function(delay,i){var osc=notificationAudio.createOscillator(),gain=notificationAudio.createGain();osc.type="sine";osc.frequency.value=i?880:660;gain.gain.setValueAtTime(.0001,now+delay);gain.gain.exponentialRampToValueAtTime(.16,now+delay+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+delay+.14);osc.connect(gain);gain.connect(notificationAudio.destination);osc.start(now+delay);osc.stop(now+delay+.15)})}}catch(_){}
+}
 refresh=async function(silent){
  var before=knownUnread;
  await originalRefresh(silent);
  var after={};list.forEach(function(c){after[c.id]=Number(c.unread_count||0)});
  var incoming=list.filter(function(c){return after[c.id]>(before[c.id]||0)}).sort(function(a,b){return new Date(b.last_message_at||0)-new Date(a.last_message_at||0)});
- if(incoming.length)showIncomingBubble(incoming[0]);
- knownUnread=after;
+ if(incoming.length){showIncomingBubble(incoming[0]);if(unreadBaselineReady)alertIncomingMessage()}
+ knownUnread=after;unreadBaselineReady=true;
 };
 var originalRenderList=renderList;
 renderList=function(){
