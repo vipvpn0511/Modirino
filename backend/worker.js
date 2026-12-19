@@ -166,7 +166,7 @@ export default {
             const active=await env.DB.prepare("SELECT id,keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
             matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
           }
-          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/",tag:"modirino-"+externalId};
+          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/",tag:"modirino-"+conversationId+"-"+externalId};
           if(matched.length) {
             const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
             const words=[...new Set(matched.map(x=>x.keyword))];
@@ -219,7 +219,7 @@ export default {
       const afterId=String(url.searchParams.get("afterId")||"").slice(0,80);
       if(!after) return respond({ok:false,error:"cursor_required"},400);
       const {results}=await env.DB.prepare(
-        "SELECT m.id,m.body,m.created_at,c.id AS conversation_id,c.title FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.direction='in' AND (m.created_at>? OR (m.created_at=? AND m.id>?)) ORDER BY m.created_at ASC,m.id ASC LIMIT 25"
+        "SELECT m.id,m.external_id,m.body,m.created_at,c.id AS conversation_id,c.title FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.direction='in' AND (m.created_at>? OR (m.created_at=? AND m.id>?)) ORDER BY m.created_at ASC,m.id ASC LIMIT 25"
       ).bind(after,after,afterId).all();
       return respond({ok:true,items:results||[]});
     }
