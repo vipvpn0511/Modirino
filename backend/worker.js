@@ -295,7 +295,7 @@ export default {
       return respond({ ok: true, conversations: results });
     }
     const customerMatch=url.pathname.match(/^\/api\/customers\/([^/]+)$/);
-    if(customerMatch && (request.method==="GET" || request.method==="PUT")) {
+    if(customerMatch && (request.method==="GET" || request.method==="POST")) {
       if(!env.DB) return respond({ok:false,error:"database_not_configured"},503);
       if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       let conversationId;
