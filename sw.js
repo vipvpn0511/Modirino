@@ -1,5 +1,5 @@
 const CACHE = "modirino-shell-v6";
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./assets/modirino-icon.svg", "./icon-192.png", "./icon-512.png"];
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./assets/modirino-icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
   self.skipWaiting();
@@ -13,8 +13,8 @@ self.addEventListener("push", event => {
   try { data = event.data ? event.data.json() : {}; } catch {}
   event.waitUntil(self.registration.showNotification(data.title || "مدیرینو", {
     body: data.body || "پیام جدید دریافت شد.",
-    icon: "./icon-192.png",
-    badge: "./icon-192.png",
+    icon: "./assets/modirino-icon.svg",
+    badge: "./assets/modirino-icon.svg",
     tag: "modirino-incoming-message",
     renotify: true,
     data: { url: data.url || "./" }
