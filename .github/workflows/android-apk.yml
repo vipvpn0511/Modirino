@@ -227,7 +227,7 @@ jobs:
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .build();
               NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-              manager.notify("modirino-" + conversation + "-" + external, id.hashCode(), notification);
+              manager.notify("modirino-" + conversation + "-" + external, 0, notification);
             }}
             private Notification ongoingNotification() {{
               Intent open = new Intent(this, MainActivity.class);
