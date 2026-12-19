@@ -190,9 +190,9 @@ export default {
           if(saved) await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(saved.id,media.type,media.file_id,media.file_name,media.mime_type,media.file_size).run();
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
-        const command = String(message.text || "").trim().split(/\\s+/)[0].toLowerCase();
+        const command = String(message.text || "").trim().split(/\s+/)[0].toLowerCase();
         if (command === "/start" || command === "/menu" || isFirstContact) {
-          const welcome = "سلام "+(sender.first_name || "دوست عزیز")+" عزیز! 👋\\nبه خدمات ما خوش آمدید.\\n\\nبرای ادامه، یکی از گزینه‌های زیر را انتخاب کنید:";
+          const welcome = "سلام "+(sender.first_name || "دوست عزیز")+" عزیز! 👋\nبه خدمات ما خوش آمدید.\n\nبرای ادامه، یکی از گزینه‌های زیر را انتخاب کنید:";
           await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
             method:"POST", headers:{"content-type":"application/json"},
             body:JSON.stringify({chat_id:peerId,text:welcome,reply_markup:{inline_keyboard:[
