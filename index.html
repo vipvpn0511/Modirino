@@ -525,7 +525,7 @@ function showContactProfile(c){
  crm.append(crmTitle,crmHint,form,saveRow);
  card.append(head,body,crm,history);sheet.appendChild(card);document.body.appendChild(sheet);
  function setProfile(p){phone.value=p.phone||"";plan.value=p.service_plan||"";amount.value=p.amount||0;paid.value=p.paid_amount||0;expiry.value=p.expires_at||"";state.value=p.status||"active";tags.value=p.tags||"";notes.value=p.notes||""}
- save.onclick=async function(){save.disabled=true;feedback.textContent="در حال ذخیره...";try{var payload={phone:phone.value,service_plan:plan.value,amount:amount.value,paid_amount:paid.value,expires_at:expiry.value,status:state.value,tags:tags.value,notes:notes.value};await call("/api/customers/"+encodeURIComponent(c.id),"PUT",payload);feedback.textContent="پرونده با موفقیت ذخیره شد.";}catch(e){feedback.textContent="ذخیره نشد: "+e.message;}finally{save.disabled=false;}};
+ save.onclick=async function(){save.disabled=true;feedback.textContent="در حال ذخیره...";try{var payload={phone:phone.value,service_plan:plan.value,amount:amount.value,paid_amount:paid.value,expires_at:expiry.value,status:state.value,tags:tags.value,notes:notes.value};await call("/api/customers/"+encodeURIComponent(c.id),"POST",payload);feedback.textContent="پرونده با موفقیت ذخیره شد.";}catch(e){feedback.textContent="ذخیره نشد: "+e.message;}finally{save.disabled=false;}};
  call("/api/customers/"+encodeURIComponent(c.id)).then(function(d){setProfile(d.profile||{});}).catch(function(e){feedback.textContent="دریافت پرونده ناموفق بود: "+e.message;});
  sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.remove()});
  call("/api/messages?conversation_id="+encodeURIComponent(c.id)).then(function(d){
