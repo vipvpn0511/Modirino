@@ -436,7 +436,7 @@ export default {
     if (url.pathname.startsWith("/api/media/") && request.method === "GET") {
       if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const messageId=decodeURIComponent(url.pathname.split("/").pop());
-      const a=await env.DB.prepare("SELECT file_id,file_name,mime_type FROM message_attachments WHERE message_id=?").bind(messageId).first();
+      const a=await env.DB.prepare("SELECT file_id,file_name,mime_type,media_type FROM message_attachments WHERE message_id=?").bind(messageId).first();
       if(!a) return respond({ok:false,error:"media_not_found"},404);
       try {
         const tg=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getFile?file_id="+encodeURIComponent(a.file_id));
