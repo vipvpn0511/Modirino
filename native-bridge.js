@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor } from "@capacitor/core";
 import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 
@@ -62,7 +62,6 @@ window.ModirinoNative = {
           pushyListenersReady = true;
         }
         window.Pushy.listen();
-        window.Pushy.setNotificationIcon("ic_stat_modirino");
         window.Pushy.register((error, deviceToken) => {
           if (error) return reject(new Error("ثبت دستگاه در Pushy ناموفق بود: " + String(error.message || error)));
           if (!deviceToken) return reject(new Error("Pushy توکن دستگاه را برنگرداند."));
