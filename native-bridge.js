@@ -57,7 +57,7 @@ window.ModirinoNative = {
             window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: data || {} }));
           });
           window.Pushy.setNotificationClickListener(data => {
-            window.dispatchEvent(new CustomEvent("modirino-push-open", { detail: data || {} }));
+            window.dispatchEvent(new CustomEvent("modirino-push-open", { detail: { data: data || {} } }));
           });
           pushyListenersReady = true;
         }
