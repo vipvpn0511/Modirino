@@ -7,6 +7,22 @@ let pushyRegistrationPromise = null;
 let pushyListenersReady = false;
 
 
+function installPushyListeners() {
+  if (!native) throw new Error("اعلان Pushy فقط در نسخه اندروید فعال است.");
+  if (!window.Pushy) throw new Error("ماژول اعلان Pushy در این نسخه نصب نشده است.");
+  if (!pushyListenersReady) {
+    window.Pushy.setNotificationListener(data => {
+      window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: data || {} }));
+    });
+    window.Pushy.setNotificationClickListener(data => {
+      window.dispatchEvent(new CustomEvent("modirino-push-open", { detail: { data: data || {} } }));
+    });
+    pushyListenersReady = true;
+  }
+  window.Pushy.listen();
+  return true;
+}
+
 window.ModirinoNative = {
   isNative: native,
   async checkBiometry() {
@@ -52,16 +68,7 @@ window.ModirinoNative = {
     if (pushyRegistrationPromise) return pushyRegistrationPromise;
     pushyRegistrationPromise = new Promise((resolve, reject) => {
       try {
-        if (!pushyListenersReady) {
-          window.Pushy.setNotificationListener(data => {
-            window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: data || {} }));
-          });
-          window.Pushy.setNotificationClickListener(data => {
-            window.dispatchEvent(new CustomEvent("modirino-push-open", { detail: { data: data || {} } }));
-          });
-          pushyListenersReady = true;
-        }
-        window.Pushy.listen();
+        installPushyListeners();
         window.Pushy.register((error, deviceToken) => {
           if (error) return reject(new Error("ثبت دستگاه در Pushy ناموفق بود: " + String(error.message || error)));
           if (!deviceToken) return reject(new Error("Pushy توکن دستگاه را برنگرداند."));
@@ -75,6 +82,11 @@ window.ModirinoNative = {
   async stopBackgroundWatch() {
     return true;
   },
+  async initializePushy() {
+    if (!native) return false;
+    installPushyListeners();
+    return true;
+  },
   async checkPushState() {
     if (!native) return { native: false, provider: "unavailable" };
     return { native: true, provider: "Pushy MQTT", available: Boolean(window.Pushy) };
@@ -83,3 +95,10 @@ window.ModirinoNative = {
     return this.registerPushy();
   }
 };
+
+if (native) {
+  try { installPushyListeners(); } catch (_) {}
+  document.addEventListener("deviceready", function () {
+    try { installPushyListeners(); } catch (_) {}
+  }, { once: true });
+}
