@@ -4,6 +4,51 @@ import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 
 const native = Capacitor.isNativePlatform();
+let pushListenersReady = false;
+let pushRegistrationPromise = null;
+let activeTokenHandler = null;
+let activeReceivedHandler = null;
+let pendingToken = null;
+
+async function installPushListeners() {
+  if (pushListenersReady) return;
+  await Promise.all([
+    PushNotifications.addListener("registration", result => {
+      const value = result && result.value;
+      if (typeof value !== "string" || !value) {
+        if (pendingToken) {
+          clearTimeout(pendingToken.timeout);
+          pendingToken.reject(new Error("توکن Firebase خالی دریافت شد."));
+          pendingToken = null;
+        }
+        return;
+      }
+      if (typeof activeTokenHandler === "function") activeTokenHandler(value);
+      if (pendingToken) {
+        clearTimeout(pendingToken.timeout);
+        pendingToken.resolve(value);
+        pendingToken = null;
+      }
+    }),
+    PushNotifications.addListener("registrationError", error => {
+      window.dispatchEvent(new CustomEvent("modirino-fcm-error", { detail: error }));
+      if (pendingToken) {
+        clearTimeout(pendingToken.timeout);
+        pendingToken.reject(new Error("ثبت دستگاه در Firebase ناموفق بود: " + (error && (error.error || error.message) || "خطای ناشناخته")));
+        pendingToken = null;
+      }
+    }),
+    PushNotifications.addListener("pushNotificationReceived", notification => {
+      if (typeof activeReceivedHandler === "function") activeReceivedHandler(notification);
+      window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: notification }));
+    }),
+    PushNotifications.addListener("pushNotificationActionPerformed", action => {
+      const notification = action && action.notification ? action.notification : action;
+      window.dispatchEvent(new CustomEvent("modirino-push-open", { detail: notification }));
+    })
+  ]);
+  pushListenersReady = true;
+}
 
 window.ModirinoNative = {
   isNative: native,
@@ -27,45 +72,72 @@ window.ModirinoNative = {
   },
   async saveSession(value) {
     if (!native) return;
+    if (typeof value !== "string" || !value) throw new Error("نشست ورود معتبر نیست.");
     await SecureStorage.set("modirino_session", value);
   },
   async getSession() {
     if (!native) return null;
-    return SecureStorage.get("modirino_session");
+    const value = await SecureStorage.get("modirino_session");
+    return typeof value === "string" ? value : null;
   },
   async clearSession() {
     if (!native) return;
     await SecureStorage.remove("modirino_session");
   },
+  async checkPushState() {
+    if (!native) return { native: false, receive: "unavailable" };
+    const permission = await PushNotifications.checkPermissions();
+    return { native: true, platform: Capacitor.getPlatform(), receive: permission.receive };
+  },
   async registerPush(onToken, onReceived) {
     if (!native) throw new Error("اعلان FCM فقط در نسخه اندروید فعال است.");
-    // Android 8+ requires the channel to exist before FCM notifications arrive.
-    if (Capacitor.getPlatform() === "android") {
-      await PushNotifications.createChannel({
-        id: "modirino_messages",
-        name: "پیام‌های مدیرینو",
-        description: "اعلان پیام‌های جدید تلگرام",
-        importance: 5,
-        visibility: 1,
-        sound: "default",
-        vibration: true
+    if (pushRegistrationPromise) return pushRegistrationPromise;
+    activeTokenHandler = typeof onToken === "function" ? onToken : null;
+    activeReceivedHandler = typeof onReceived === "function" ? onReceived : null;
+    pushRegistrationPromise = (async () => {
+      if (Capacitor.getPlatform() === "android") {
+        await PushNotifications.createChannel({
+          id: "modirino_messages",
+          name: "پیام‌های مدیرینو",
+          description: "اعلان پیام‌های جدید تلگرام",
+          importance: 5,
+          visibility: 1,
+          sound: "default",
+          vibration: true
+        });
+      }
+      let permission = await PushNotifications.checkPermissions();
+      if (permission.receive !== "granted") {
+        permission = await PushNotifications.requestPermissions();
+      }
+      if (permission.receive !== "granted") throw new Error("اجازه اعلان داده نشد. مجوز مدیرینو را از تنظیمات گوشی فعال کن.");
+      await installPushListeners();
+      const tokenPromise = new Promise((resolve, reject) => {
+        if (pendingToken) {
+          clearTimeout(pendingToken.timeout);
+          pendingToken.reject(new Error("درخواست قبلی ثبت اعلان جایگزین شد."));
+        }
+        const timeout = setTimeout(() => {
+          pendingToken = null;
+          reject(new Error("Firebase در زمان تعیین‌شده توکن دستگاه را برنگرداند. اتصال اینترنت و تنظیمات Firebase را بررسی کن."));
+        }, 30000);
+        pendingToken = { resolve, reject, timeout };
       });
+      try {
+        await PushNotifications.register();
+      } catch (error) {
+        if (pendingToken) {
+          clearTimeout(pendingToken.timeout);
+          pendingToken = null;
+        }
+        throw error;
+      }
+      return tokenPromise;
+    })();
+    try {
+      return await pushRegistrationPromise;
+    } finally {
+      pushRegistrationPromise = null;
     }
-    let permission = await PushNotifications.checkPermissions();
-    if (permission.receive !== "granted") {
-      permission = await PushNotifications.requestPermissions();
-    }
-    if (permission.receive !== "granted") throw new Error("اجازه اعلان داده نشد.");
-    await PushNotifications.addListener("registration", result => {
-      if (typeof onToken === "function") onToken(result.value);
-    });
-    await PushNotifications.addListener("registrationError", error => {
-      window.dispatchEvent(new CustomEvent("modirino-fcm-error", { detail: error }));
-    });
-    await PushNotifications.addListener("pushNotificationReceived", notification => {
-      if (typeof onReceived === "function") onReceived(notification);
-    });
-    await PushNotifications.register();
-    return true;
   }
 };
