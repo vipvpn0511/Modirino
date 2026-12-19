@@ -443,7 +443,10 @@ export default {
         const meta=await tg.json(); if(!meta.ok) return respond({ok:false,error:"telegram_file_unavailable"},502);
         const file=await fetch("https://api.telegram.org/file/bot"+env.BOT_TOKEN+"/"+meta.result.file_path);
         if(!file.ok) return respond({ok:false,error:"media_download_failed"},502);
-        const headers=new Headers({"content-type":a.mime_type||file.headers.get("content-type")||"application/octet-stream","cache-control":"private, no-store","access-control-allow-origin":env.ALLOWED_ORIGIN||"https://vipvpn0511.github.io"});
+        const upstreamType=(file.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+        const mediaType=String(a.mime_type||"").toLowerCase();
+        const contentType=mediaType.startsWith("image/")?mediaType:(a.media_type==="photo"?"image/jpeg":(upstreamType.startsWith("image/")?upstreamType:(mediaType||upstreamType||"application/octet-stream")));
+        const headers=new Headers({"content-type":contentType,"content-disposition":contentType.startsWith("image/")?"inline":"attachment","cache-control":"private, no-store","access-control-allow-origin":env.ALLOWED_ORIGIN||"https://vipvpn0511.github.io","x-content-type-options":"nosniff"});
         return new Response(file.body,{status:200,headers:headers});
       } catch { return respond({ok:false,error:"media_unavailable"},502); }
     }
