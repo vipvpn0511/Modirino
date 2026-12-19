@@ -375,6 +375,16 @@ html[data-theme="light"] .btn.secondary,html[data-theme="light"] .mini-btn,html[
     .topbar{border-color:#5bb7ff35}
     .status{box-shadow:0 0 18px #25d99a18}
     @media(max-width:760px){.logo{width:43px;height:43px}}
+  
+    .customer-crm{margin-top:16px;padding:15px;border:1px solid var(--line);border-radius:16px;background:var(--surface-soft)}
+    .customer-crm h3{margin:0 0 5px;font-size:14px}.customer-crm>p{margin:0 0 12px}
+    .customer-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+    .customer-field{display:flex;flex-direction:column;gap:5px;min-width:0}.customer-field>span{font-size:11px;color:var(--muted)}
+    .customer-field input,.customer-field select,.customer-field textarea{width:100%;min-width:0;padding:10px;border-radius:10px;background:rgba(5,14,29,.72);color:var(--white);border:1px solid var(--line);font:inherit;font-size:12px}
+    .customer-notes{grid-column:1/-1}.customer-field textarea{resize:vertical;line-height:1.8}
+    .customer-save-row{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}.customer-save-row .btn{font-size:12px}
+    html[data-theme="light"] .customer-field input,html[data-theme="light"] .customer-field select,html[data-theme="light"] .customer-field textarea{background:#f7faff;color:#14243a;border-color:#bfd0e3}
+    @media(max-width:520px){.customer-form{grid-template-columns:1fr 1fr}.customer-crm{padding:12px}}
   </style>
 </head>
 <body>
@@ -504,7 +514,19 @@ function showContactProfile(c){
  var fields=[["نام",c.title||"ثبت نشده"],["نام کاربری",c.username?"@"+c.username:"ندارد"],["شناسه تلگرام",c.peer_id||"—"],["منبع",c.source==="bot"?"ربات تلگرام":"حساب شخصی"],["آخرین پیام",prettyDate(c.last_message_at)],["وضعیت",Number(c.unread_count||0)?fa(c.unread_count)+" پیام خوانده‌نشده":"خوانده‌شده"]];
  fields.forEach(function(pair){var row=document.createElement("div");row.className="profile-row";var k=document.createElement("span");k.textContent=pair[0];var v=document.createElement("b");v.textContent=pair[1];row.append(k,v);body.appendChild(row)});
  var history=document.createElement("div");history.className="profile-history muted";history.textContent="در حال دریافت خلاصه سوابق پیام...";
- card.append(head,body,history);sheet.appendChild(card);document.body.appendChild(sheet);
+ var crm=document.createElement("section");crm.className="customer-crm";
+ var crmTitle=document.createElement("h3");crmTitle.textContent="پرونده مشتری و اشتراک";
+ var crmHint=document.createElement("p");crmHint.className="muted";crmHint.textContent="اطلاعات خدمات، پرداخت و سررسید را برای این مخاطب ثبت کن.";
+ var form=document.createElement("div");form.className="customer-form";
+ function makeField(label,type,key){var wrap=document.createElement("label");wrap.className="customer-field";var caption=document.createElement("span");caption.textContent=label;var input=document.createElement(type==="select"?"select":"input");if(type!=="select")input.type=type;input.dataset.field=key;if(type==="select"){[["active","فعال"],["pending","در انتظار پرداخت"],["blocked","مسدود"]].forEach(function(x){var o=document.createElement("option");o.value=x[0];o.textContent=x[1];input.appendChild(o)})}wrap.append(caption,input);form.appendChild(wrap);return input}
+ var phone=makeField("شماره تماس","tel","phone"),plan=makeField("نوع سرویس / اشتراک","text","service_plan"),amount=makeField("مبلغ کل (تومان)","number","amount"),paid=makeField("مبلغ پرداخت‌شده (تومان)","number","paid_amount"),expiry=makeField("تاریخ انقضا","date","expires_at"),state=makeField("وضعیت مشتری","select","status"),tags=makeField("برچسب‌ها","text","tags");
+ var notesWrap=document.createElement("label");notesWrap.className="customer-field customer-notes";var notesLabel=document.createElement("span");notesLabel.textContent="یادداشت داخلی";var notes=document.createElement("textarea");notes.dataset.field="notes";notes.rows=3;notes.maxLength=2000;notes.placeholder="نکات مهم این مشتری، درخواست‌ها یا توافق‌ها...";notesWrap.append(notesLabel,notes);form.appendChild(notesWrap);
+ var saveRow=document.createElement("div");saveRow.className="customer-save-row";var save=document.createElement("button");save.className="btn";save.textContent="ذخیره پرونده مشتری";var feedback=document.createElement("span");feedback.className="muted";saveRow.append(save,feedback);
+ crm.append(crmTitle,crmHint,form,saveRow);
+ card.append(head,body,crm,history);sheet.appendChild(card);document.body.appendChild(sheet);
+ function setProfile(p){phone.value=p.phone||"";plan.value=p.service_plan||"";amount.value=p.amount||0;paid.value=p.paid_amount||0;expiry.value=p.expires_at||"";state.value=p.status||"active";tags.value=p.tags||"";notes.value=p.notes||""}
+ save.onclick=async function(){save.disabled=true;feedback.textContent="در حال ذخیره...";try{var payload={phone:phone.value,service_plan:plan.value,amount:amount.value,paid_amount:paid.value,expires_at:expiry.value,status:state.value,tags:tags.value,notes:notes.value};await call("/api/customers/"+encodeURIComponent(c.id),"PUT",payload);feedback.textContent="پرونده با موفقیت ذخیره شد.";}catch(e){feedback.textContent="ذخیره نشد: "+e.message;}finally{save.disabled=false;}};
+ call("/api/customers/"+encodeURIComponent(c.id)).then(function(d){setProfile(d.profile||{});}).catch(function(e){feedback.textContent="دریافت پرونده ناموفق بود: "+e.message;});
  sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.remove()});
  call("/api/messages?conversation_id="+encodeURIComponent(c.id)).then(function(d){
    var msgs=d.messages||[];history.textContent="تعداد پیام‌های موجود: "+fa(msgs.length)+(msgs.length?" · اولین پیام: "+prettyDate(msgs[0].sent_at)+" · آخرین پیام: "+prettyDate(msgs[msgs.length-1].sent_at):" · هنوز سابقه‌ای ثبت نشده است.");
