@@ -205,11 +205,12 @@ jobs:
                 String title = item.optString("title", "پیام جدید تلگرام");
                 String body = item.optString("body", "پیام جدید دریافت شد");
                 String conversation = item.optString("conversation_id", "");
-                showMessage(title, body, id, conversation);
+                String external = item.optString("external_id", id);
+                showMessage(title, body, id, conversation, external);
                 prefs.edit().putString("last_created_at", created).putString("last_id", id).apply();
               }}
             }}
-            private void showMessage(String title, String body, String id, String conversation) {{
+            private void showMessage(String title, String body, String id, String conversation, String external) {{
               Intent open = new Intent(this, MainActivity.class);
               open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
               if (!conversation.isEmpty()) open.putExtra("modirino_conversation", conversation);
@@ -226,7 +227,7 @@ jobs:
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .build();
               NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-              manager.notify("modirino-" + id, 0, notification);
+              manager.notify("modirino-" + conversation + "-" + external, id.hashCode(), notification);
             }}
             private Notification ongoingNotification() {{
               Intent open = new Intent(this, MainActivity.class);
