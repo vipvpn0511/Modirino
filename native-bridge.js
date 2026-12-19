@@ -46,7 +46,7 @@ window.ModirinoNative = {
     if (!window.Pushy) throw new Error("ماژول اعلان Pushy در این نسخه نصب نشده است.");
     return true;
   },
-  async startBackgroundWatch(token) {
+  async registerPushy() {
     if (!native) throw new Error("اعلان مستقل فقط در نسخه اندروید فعال است.");
     if (!window.Pushy) throw new Error("ماژول اعلان Pushy در این نسخه نصب نشده است.");
     if (pushyRegistrationPromise) return pushyRegistrationPromise;
@@ -80,6 +80,6 @@ window.ModirinoNative = {
     return { native: true, provider: "Pushy MQTT", available: Boolean(window.Pushy) };
   },
   async registerPush() {
-    return this.startBackgroundWatch();
+    return this.registerPushy();
   }
 };
