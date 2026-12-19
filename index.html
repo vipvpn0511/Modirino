@@ -418,7 +418,31 @@ async function loadAdminPanel(){el("adminPanel").classList.remove("hidden");try{
 async function loadPushStatus(){var out=el("pushStatusItems");out.textContent="در حال بررسی...";try{var d=await call("/api/admin/push/status");var lines=["اشتراک‌های مرورگر: "+fa(d.subscriptions||0),"دستگاه‌های اندروید ثبت‌شده: "+fa(d.fcm_devices||0)];if(!Number(d.subscriptions||0)&&!Number(d.fcm_devices||0))lines.push("هنوز هیچ دستگاهی برای دریافت اعلان ثبت نشده است.");(d.recent||[]).forEach(function(x){var v={};try{v=JSON.parse(x.details||"{}")}catch(e){};lines.push("آخرین ارسال: "+new Date(x.created_at).toLocaleString("fa-IR"));if(v.attempted!==undefined)lines.push("مرورگر · تلاش: "+fa(v.attempted)+" · موفق: "+fa(v.sent||0)+" · ناموفق: "+fa(v.failed||0));if(v.fcm){lines.push("اندروید · تلاش: "+fa(v.fcm.attempted||0)+" · موفق: "+fa(v.fcm.sent||0)+" · ناموفق: "+fa(v.fcm.failed||0)+(v.fcm.error?" · خطا: "+v.fcm.error:""));(v.fcm.details||[]).forEach(function(z){lines.push("خطای FCM: "+(z.code||"نامشخص")+" · HTTP "+(z.http_status||"-")+" · "+(z.message||""))})}(v.details||[]).forEach(function(z){lines.push("نتیجه: "+(z.status||z.error||"نامشخص"))})});if(!(d.recent||[]).length)lines.push("هنوز گزارشی از ارسال اعلان ثبت نشده است.");out.textContent=lines.join("\n")}catch(e){out.textContent="خطا در دریافت گزارش: "+e.message}}
 async function createAdmin(e){e.preventDefault();var label=el("adminLabel").value.trim();if(!label)return;try{var d=await call("/api/admins","POST",{label:label,role:el("adminRole").value});el("newAdminKey").textContent="کلید یک‌بارنمایش (همین حالا کپی و امن نگهداری کن): "+d.key;el("adminLabel").value="";await loadAdminPanel()}catch(e){alert(e.message)}}
 el("adminsBtn").onclick=loadAdminPanel;el("adminForm").onsubmit=createAdmin;el("pushStatusBtn").onclick=loadPushStatus;
-el("nativeNotifyBtn").onclick=async function(){var btn=el("nativeNotifyBtn");btn.disabled=true;btn.textContent="در حال فعال‌سازی اعلان مستقل...";try{if(!window.ModirinoNative||!window.ModirinoNative.isNative)throw Error("این قابلیت فقط در APK اندروید فعال است.");await window.ModirinoNative.requestNotificationPermission();await window.ModirinoNative.startBackgroundWatch(token);btn.textContent="اعلان مستقل فعال است";alert("اعلان مستقل مدیرینو فعال شد. این روش پیام‌های جدید را مستقیماً از سرور بررسی می‌کند و به Firebase وابسته نیست.")}catch(e){alert(e.message);btn.textContent="فعال‌سازی دوباره اعلان"}finally{btn.disabled=false}};
+el("nativeNotifyBtn").onclick=async function(){
+  var btn=el("nativeNotifyBtn");btn.disabled=true;btn.textContent="در حال ثبت دستگاه در Firebase...";
+  try{
+    if(!window.ModirinoNative||!window.ModirinoNative.isNative)throw Error("این قابلیت فقط در APK اندروید فعال است.");
+    var fcmError=null,registered=false;
+    try{
+      var fcmToken=await window.ModirinoNative.registerPush(null,function(n){if(n)refresh(true).catch(function(){});});
+      if(!fcmToken)throw Error("توکن Firebase دریافت نشد.");
+      var result=await call("/api/push/fcm/register","POST",{token:fcmToken,platform:"android"});
+      registered=!!result.delivery_ready;
+      if(!registered)fcmError=Error("کلید ارسال Firebase روی سرور فعال نیست.");
+    }catch(error){fcmError=error;}
+    if(registered){
+      await window.ModirinoNative.stopBackgroundWatch().catch(function(){});
+      btn.textContent="اعلان Firebase فعال است";
+      alert("دستگاه با موفقیت در Firebase ثبت شد. اعلان در پس‌زمینه و حالت بسته از مسیر اندروید ارسال می‌شود.");
+    }else{
+      await window.ModirinoNative.requestNotificationPermission();
+      await window.ModirinoNative.startBackgroundWatch(token);
+      btn.textContent="اعلان مستقل فعال است · پشتیبان";
+      alert("ارسال Firebase در دسترس نبود؛ روش مستقل پشتیبان فعال شد.\nجزئیات Firebase: "+(fcmError&&fcmError.message?fcmError.message:"نامشخص"));
+    }
+  }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای فعال‌سازی"}
+  finally{btn.disabled=false}
+};
 el("notifyBtn").onclick=async function(){
   var btn=el("notifyBtn");
   if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){alert("این مرورگر از اعلان فوری پشتیبانی نمی‌کند.");return}
