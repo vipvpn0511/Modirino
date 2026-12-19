@@ -1,5 +1,5 @@
-const CACHE = "modirino-shell-v5";
-const ASSETS = ["./", "./index.html", "./manifest.webmanifest"];
+const CACHE = "modirino-shell-v6";
+const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./assets/modirino-icon.svg", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
   self.skipWaiting();
