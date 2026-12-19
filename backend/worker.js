@@ -626,8 +626,11 @@ async function sendPushToAll(env,payload) {
   }
   try { report.pushy=await sendPushyToAll(env,payload); }
   catch(error) { report.pushy={configured:Boolean(env.PUSHY_SECRET_API_KEY),error:String(error?.message||error).slice(0,180)}; }
-  try { report.fcm=await sendFcmToAll(env,payload); }
-  catch(error) { report.fcm={configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),error:String(error?.message||error).slice(0,180)}; }
+  if(env.PUSHY_SECRET_API_KEY) report.fcm={configured:false,skipped:"Pushy MQTT is the active Android transport"};
+  else {
+    try { report.fcm=await sendFcmToAll(env,payload); }
+    catch(error) { report.fcm={configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),error:String(error?.message||error).slice(0,180)}; }
+  }
   return report;
 }
 
