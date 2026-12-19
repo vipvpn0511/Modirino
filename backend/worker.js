@@ -162,7 +162,7 @@ export default {
               .bind(orderId,conversationId,callbackChatId,callbackName,callbackUser.username||null,selected[1],selected[2],plan.title,plan.amount).run();
             await audit(env,{id:"telegram:"+callbackChatId,label:callbackName},"subscription.order.created",orderId,{plan:selected[2],amount_toman:plan.amount,order_type:selected[1]});
             const typeLabel = selected[1] === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
-            await send("✅ درخواست شما ثبت شد.\n\n📦 نوع درخواست: "+typeLabel+"\n🗓 پلن: "+plan.title+"\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\nشماره کارت جهت واریز:\n5022291551135526\n\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید.\n\n🕓 وضعیت سفارش: «در صف بررسی»\nکد پیگیری: "+orderId,{inline_keyboard:[
+            await send("✅ درخواست شما ثبت شد.\n\n📦 نوع درخواست: "+typeLabel+"\n🗓 پلن: "+plan.title+"\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\nشماره کارت جهت واریز:\n5022291551135526\n👤 به نام: علی خزیمه\n\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید.\n\n📝 توضیحات: ممکن است تمدید اشتراک با چند دقیقه تأخیر انجام شود.\n\n🕓 وضعیت سفارش: «در صف بررسی»\nکد پیگیری: "+orderId,{inline_keyboard:[
               [{text:"🔄 بازگشت به منوی اصلی",callback_data:"main_menu"}]
             ]});
             return respond({ok:true,order_created:true,order_id:orderId});
