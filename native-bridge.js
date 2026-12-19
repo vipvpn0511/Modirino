@@ -1,9 +1,10 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 
 const native = Capacitor.isNativePlatform();
+const MessageWatch = registerPlugin("MessageWatch");
 let pushListenersReady = false;
 let pushRegistrationPromise = null;
 let activeTokenHandler = null;
@@ -83,6 +84,23 @@ window.ModirinoNative = {
   async clearSession() {
     if (!native) return;
     await SecureStorage.remove("modirino_session");
+  },
+  async requestNotificationPermission() {
+    if (!native) throw new Error("اعلان مستقل فقط در نسخه اندروید فعال است.");
+    let permission = await PushNotifications.checkPermissions();
+    if (permission.receive !== "granted") permission = await PushNotifications.requestPermissions();
+    if (permission.receive !== "granted") throw new Error("اجازه نمایش اعلان برای مدیرینو فعال نیست.");
+    return true;
+  },
+  async startBackgroundWatch(token) {
+    if (!native) throw new Error("سرویس اعلان مستقل فقط در نسخه اندروید فعال است.");
+    if (typeof token !== "string" || !token) throw new Error("نشست ورود مدیرینو معتبر نیست.");
+    await MessageWatch.start({ token });
+    return true;
+  },
+  async stopBackgroundWatch() {
+    if (!native) return;
+    await MessageWatch.stop();
   },
   async checkPushState() {
     if (!native) return { native: false, receive: "unavailable" };
