@@ -178,7 +178,7 @@ jobs:
               connection.setRequestProperty("Cache-Control", "no-store");
               int status = connection.getResponseCode();
               if (status == 401) {{
-                showMessage("ورود مدیرینو منقضی شده", "برای ادامه اعلان‌ها دوباره وارد برنامه شو", "session-expired");
+                showMessage("ورود مدیرینو منقضی شده", "برای ادامه اعلان‌ها دوباره وارد برنامه شو", "session-expired", "", "session-expired");
                 running = false;
                 stopSelf();
                 connection.disconnect();
