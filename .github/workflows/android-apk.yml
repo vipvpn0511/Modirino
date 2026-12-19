@@ -63,7 +63,7 @@ jobs:
           import re
           main = next(Path("android/app/src/main").rglob("MainActivity.java"))
           source = main.read_text()
-          package = re.search(r"package\\s+([\\w.]+);", source).group(1)
+          package = re.search(r"package\s+([\w.]+);", source).group(1)
           base = main.parent
           (base / "MainActivity.java").write_text(f"""package {package};
           import android.os.Bundle;
