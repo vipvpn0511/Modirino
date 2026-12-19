@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { LocalNotifications } from "@capacitor/local-notifications";
 import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 
@@ -39,13 +40,33 @@ async function installPushListeners() {
         pendingToken = null;
       }
     }),
-    PushNotifications.addListener("pushNotificationReceived", notification => {
+    PushNotifications.addListener("pushNotificationReceived", async notification => {
+      try {
+        await LocalNotifications.schedule({
+          notifications: [{
+            id: Math.floor(Date.now() % 2147483647),
+            title: notification && notification.title ? notification.title : "پیام جدید در مدیرینو",
+            body: notification && notification.body ? notification.body : "پیام جدید تلگرام دریافت شد.",
+            channelId: "modirino_messages",
+            schedule: { at: new Date(Date.now() + 250) },
+            extra: notification && notification.data ? notification.data : {}
+          }]
+        });
+      } catch (error) {
+        window.dispatchEvent(new CustomEvent("modirino-local-notification-error", { detail: error }));
+      }
       if (typeof activeReceivedHandler === "function") activeReceivedHandler(notification);
       window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: notification }));
     }),
     PushNotifications.addListener("pushNotificationActionPerformed", action => {
       const notification = action && action.notification ? action.notification : action;
       window.dispatchEvent(new CustomEvent("modirino-push-open", { detail: notification }));
+    }),
+    LocalNotifications.addListener("localNotificationActionPerformed", action => {
+      const notification = action && action.notification ? action.notification : {};
+      window.dispatchEvent(new CustomEvent("modirino-push-open", {
+        detail: { title: notification.title, body: notification.body, data: notification.extra || {} }
+      }));
     })
   ]);
   pushListenersReady = true;
@@ -114,7 +135,7 @@ window.ModirinoNative = {
     activeReceivedHandler = typeof onReceived === "function" ? onReceived : null;
     pushRegistrationPromise = (async () => {
       if (Capacitor.getPlatform() === "android") {
-        await PushNotifications.createChannel({
+        await LocalNotifications.createChannel({
           id: "modirino_messages",
           name: "پیام‌های مدیرینو",
           description: "اعلان پیام‌های جدید تلگرام",
