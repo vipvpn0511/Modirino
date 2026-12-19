@@ -419,28 +419,16 @@ async function loadPushStatus(){var out=el("pushStatusItems");out.textContent="�
 async function createAdmin(e){e.preventDefault();var label=el("adminLabel").value.trim();if(!label)return;try{var d=await call("/api/admins","POST",{label:label,role:el("adminRole").value});el("newAdminKey").textContent="کلید یک‌بارنمایش (همین حالا کپی و امن نگهداری کن): "+d.key;el("adminLabel").value="";await loadAdminPanel()}catch(e){alert(e.message)}}
 el("adminsBtn").onclick=loadAdminPanel;el("adminForm").onsubmit=createAdmin;el("pushStatusBtn").onclick=loadPushStatus;
 el("nativeNotifyBtn").onclick=async function(){
-  var btn=el("nativeNotifyBtn");btn.disabled=true;btn.textContent="در حال ثبت دستگاه در Firebase...";
+  var btn=el("nativeNotifyBtn");btn.disabled=true;btn.textContent="در حال اتصال به شبکه مستقل اعلان...";
   try{
     if(!window.ModirinoNative||!window.ModirinoNative.isNative)throw Error("این قابلیت فقط در APK اندروید فعال است.");
-    var fcmError=null,registered=false;
-    try{
-      var fcmToken=await window.ModirinoNative.registerPush(null,function(n){if(n)refresh(true).catch(function(){});});
-      if(!fcmToken)throw Error("توکن Firebase دریافت نشد.");
-      var result=await call("/api/push/fcm/register","POST",{token:fcmToken,platform:"android"});
-      registered=!!result.delivery_ready;
-      if(!registered)fcmError=Error("کلید ارسال Firebase روی سرور فعال نیست.");
-    }catch(error){fcmError=error;}
-    if(registered){
-      await window.ModirinoNative.stopBackgroundWatch().catch(function(){});
-      btn.textContent="اعلان Firebase فعال است";
-      alert("دستگاه با موفقیت در Firebase ثبت شد. اعلان در پس‌زمینه و حالت بسته از مسیر اندروید ارسال می‌شود.");
-    }else{
-      await window.ModirinoNative.requestNotificationPermission();
-      await window.ModirinoNative.startBackgroundWatch(token);
-      btn.textContent="اعلان مستقل فعال است · پشتیبان";
-      alert("ارسال Firebase در دسترس نبود؛ روش مستقل پشتیبان فعال شد.\nجزئیات Firebase: "+(fcmError&&fcmError.message?fcmError.message:"نامشخص"));
-    }
-  }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای فعال‌سازی"}
+    await window.ModirinoNative.requestNotificationPermission();
+    var deviceToken=await window.ModirinoNative.startBackgroundWatch(token);
+    var result=await call("/api/push/pushy/register","POST",{token:deviceToken});
+    if(!result.registered)throw Error("ثبت دستگاه در سرور انجام نشد.");
+    btn.textContent="اعلان مستقل Pushy فعال است";
+    alert("دستگاه به شبکه مستقل اعلان متصل شد. این روش از MQTT استفاده می‌کند و برای تحویل اعلان به Firebase وابسته نیست.");
+  }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای اعلان مستقل"}
   finally{btn.disabled=false}
 };
 el("notifyBtn").onclick=async function(){
