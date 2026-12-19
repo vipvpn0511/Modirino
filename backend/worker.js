@@ -166,7 +166,7 @@ export default {
             const active=await env.DB.prepare("SELECT id,keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
             matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
           }
-          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/",tag:"modirino-"+conversationId+"-"+externalId};
+          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+conversationId+"-"+externalId};
           if(matched.length) {
             const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
             const words=[...new Set(matched.map(x=>x.keyword))];
