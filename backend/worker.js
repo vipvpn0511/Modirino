@@ -237,7 +237,8 @@ export default {
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM push_subscriptions").first();
       const {results}=await env.DB.prepare("SELECT details,created_at FROM audit_logs WHERE action='push.delivery' ORDER BY created_at DESC LIMIT 10").all();
       const fcmCount=await env.DB.prepare("SELECT COUNT(*) AS total FROM fcm_devices").first();
-      return respond({ok:true,subscriptions:Number(count?.total||0),fcm_devices:Number(fcmCount?.total||0),fcm_configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),recent:results||[]});
+      const pushyCount=await env.DB.prepare("SELECT COUNT(*) AS total FROM pushy_devices").first();
+      return respond({ok:true,subscriptions:Number(count?.total||0),fcm_devices:Number(fcmCount?.total||0),fcm_configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),pushy_devices:Number(pushyCount?.total||0),pushy_configured:Boolean(env.PUSHY_SECRET_API_KEY),recent:results||[]});
     }
 
 
@@ -600,7 +601,7 @@ async function sendPushyToAll(env,payload) {
     report.error=String(result.error||result.code||"PUSHY_HTTP_"+response.status).slice(0,180);
     return report;
   }
-  report.sent=Number(result.info?.devices||tokens.length);
+  report.sent=typeof result.info?.devices==="number"?result.info.devices:tokens.length;
   report.failed=Array.isArray(result.info?.failed)?result.info.failed.length:0;
   report.push_id=result.id||null;
   return report;
