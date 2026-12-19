@@ -39,6 +39,18 @@ window.ModirinoNative = {
   },
   async registerPush(onToken, onReceived) {
     if (!native) throw new Error("اعلان FCM فقط در نسخه اندروید فعال است.");
+    // Android 8+ requires the channel to exist before FCM notifications arrive.
+    if (Capacitor.getPlatform() === "android") {
+      await PushNotifications.createChannel({
+        id: "modirino_messages",
+        name: "پیام‌های مدیرینو",
+        description: "اعلان پیام‌های جدید تلگرام",
+        importance: 5,
+        visibility: 1,
+        sound: "default",
+        vibration: true
+      });
+    }
     let permission = await PushNotifications.checkPermissions();
     if (permission.receive !== "granted") {
       permission = await PushNotifications.requestPermissions();
