@@ -423,11 +423,11 @@ el("nativeNotifyBtn").onclick=async function(){
   try{
     if(!window.ModirinoNative||!window.ModirinoNative.isNative)throw Error("این قابلیت فقط در APK اندروید فعال است.");
     await window.ModirinoNative.requestNotificationPermission();
-    var deviceToken=await window.ModirinoNative.startBackgroundWatch(token);
+    var deviceToken=await window.ModirinoNative.registerPushy();
     var result=await call("/api/push/pushy/register","POST",{token:deviceToken});
     if(!result.registered)throw Error("ثبت دستگاه در سرور انجام نشد.");
-    btn.textContent="اعلان مستقل Pushy فعال است";
-    alert("دستگاه به شبکه مستقل اعلان متصل شد. این روش از MQTT استفاده می‌کند و برای تحویل اعلان به Firebase وابسته نیست.");
+    btn.textContent=result.delivery_ready?"اعلان مستقل Pushy فعال است":"دستگاه ثبت شد؛ کلید سرور باقی مانده";
+    alert(result.delivery_ready?"دستگاه به شبکه مستقل اعلان متصل شد. اعلان‌ها از مسیر MQTT ارسال می‌شوند و به Firebase وابسته نیستند.":"دستگاه ثبت شد؛ فقط کلید محرمانه Pushy باید روی سرور تنظیم شود تا ارسال پیام‌ها فعال شود.");
   }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای اعلان مستقل"}
   finally{btn.disabled=false}
 };
