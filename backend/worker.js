@@ -537,14 +537,23 @@ async function sendFcmToAll(env,payload) {
       if(response.ok) report.sent++;
       else {
         report.failed++;
-        const detail=await response.json().catch(()=>({}));
-        const code=detail?.error?.details?.[0]?.errorCode||detail?.error?.status||"FCM_ERROR";
-        if(["UNREGISTERED","INVALID_ARGUMENT"].includes(code)) {
+        const detail=await response.json().catch(async()=>({raw:await response.text().catch(()=>"")}));
+        const fcmError=detail?.error||{};
+        const code=fcmError.details?.find(x=>x?.errorCode)?.errorCode||fcmError.status||"FCM_ERROR";
+        const message=String(fcmError.message||detail?.raw||"بدون توضیح از FCM").slice(0,240);
+        report.details=report.details||[];
+        report.details.push({http_status:response.status,code,message});
+        // INVALID_ARGUMENT may indicate a malformed payload, not a dead device token.
+        if(code==="UNREGISTERED") {
           await env.DB.prepare("DELETE FROM fcm_devices WHERE token=?").bind(row.token).run();
           report.removed++;
         }
       }
-    } catch { report.failed++; }
+    } catch(error) {
+      report.failed++;
+      report.details=report.details||[];
+      report.details.push({code:"FCM_REQUEST_EXCEPTION",message:String(error?.message||error).slice(0,240)});
+    }
   }
   return report;
 }
