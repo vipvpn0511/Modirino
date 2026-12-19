@@ -127,28 +127,56 @@ export default {
       const callback = update.callback_query;
       if (callback?.id) {
         const callbackData = String(callback.data || "");
-        const callbackChatId = callback.message?.chat?.id;
+        const callbackChatId = String(callback.message?.chat?.id || "");
+        const callbackUser = callback.from || {};
+        const callbackName = [callbackUser.first_name,callbackUser.last_name].filter(Boolean).join(" ") || "کاربر تلگرام";
+        const conversationId = "bot:" + callbackChatId;
         try {
           await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery", {
             method:"POST", headers:{"content-type":"application/json"},
             body:JSON.stringify({callback_query_id:callback.id})
           });
-          const replies = {
-            renewal: "برای تمدید اشتراک، لطفاً نام کاربری یا شناسه اشتراک و مدت تمدید موردنظرتان را همین‌جا ارسال کنید. درخواست شما در مدیرینو قابل پیگیری است.",
-            purchase: "برای خرید اشتراک، لطفاً مدت‌زمان و حجم یا پلن موردنظرتان را بنویسید تا راهنمایی‌تان کنیم."
-          };
-          const replyText = replies[callbackData];
-          if (callbackChatId && replyText) {
-            await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
-              method:"POST", headers:{"content-type":"application/json"},
-              body:JSON.stringify({chat_id:callbackChatId,text:replyText,reply_markup:{inline_keyboard:[
-                [{text:"🔄 تمدید اشتراک",callback_data:"renewal"},{text:"🛒 خرید اشتراک",callback_data:"purchase"}]
-              ]}})
-            });
+          const send = async (text, reply_markup) => fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
+            method:"POST", headers:{"content-type":"application/json"},
+            body:JSON.stringify({chat_id:callbackChatId,text,reply_markup})
+          });
+          if (callbackData === "purchase" || callbackData === "renewal") {
+            const label = callbackData === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
+            await send("برای "+label+" مدت موردنظرت را انتخاب کن:",{inline_keyboard:[
+              [{text:"یک‌ماهه · ۲۰۰٬۰۰۰ تومان",callback_data:callbackData+":1m"}],
+              [{text:"دوماهه · ۴۰۰٬۰۰۰ تومان",callback_data:callbackData+":2m"}],
+              [{text:"سه‌ماهه · ۶۰۰٬۰۰۰ تومان",callback_data:callbackData+":3m"}]
+            ]});
+            return respond({ok:true,plan_menu:true});
+          }
+          const selected = callbackData.match(/^(purchase|renewal):(1m|2m|3m)$/);
+          if (selected && callbackChatId) {
+            const plans = {
+              "1m":{title:"یک‌ماهه",months:1,amount:200000},
+              "2m":{title:"دوماهه",months:2,amount:400000},
+              "3m":{title:"سه‌ماهه",months:3,amount:600000}
+            };
+            const plan = plans[selected[2]];
+            const orderId = "ORD-" + Date.now().toString(36).toUpperCase() + "-" + crypto.randomUUID().slice(0,6).toUpperCase();
+            await env.DB.prepare("INSERT INTO subscription_orders(id,conversation_id,peer_id,customer_name,username,order_type,plan_code,plan_title,amount_toman,status) VALUES(?,?,?,?,?,?,?,?,?,'pending_review')")
+              .bind(orderId,conversationId,callbackChatId,callbackName,callbackUser.username||null,selected[1],selected[2],plan.title,plan.amount).run();
+            await audit(env,{id:"telegram:"+callbackChatId,label:callbackName},"subscription.order.created",orderId,{plan:selected[2],amount_toman:plan.amount,order_type:selected[1]});
+            const typeLabel = selected[1] === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
+            await send("✅ درخواست شما ثبت شد.\n\n📦 نوع درخواست: "+typeLabel+"\n🗓 پلن: "+plan.title+"\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\nشماره کارت جهت واریز:\n5022291551135526\n\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید.\n\n🕓 وضعیت سفارش: «در صف بررسی»\nکد پیگیری: "+orderId,{inline_keyboard:[
+              [{text:"🔄 بازگشت به منوی اصلی",callback_data:"main_menu"}]
+            ]});
+            return respond({ok:true,order_created:true,order_id:orderId});
+          }
+          if (callbackData === "main_menu") {
+            await send("یکی از گزینه‌های زیر را انتخاب کن:",{inline_keyboard:[
+              [{text:"🔄 تمدید اشتراک",callback_data:"renewal"}],
+              [{text:"🛒 خرید اشتراک",callback_data:"purchase"}]
+            ]});
+            return respond({ok:true,menu:true});
           }
           return respond({ok:true,callback_handled:true});
-        } catch {
-          return respond({ok:false,error:"telegram_callback_failed"},502);
+        } catch(error) {
+          return respond({ok:false,error:"telegram_callback_failed",description:String(error?.message||error).slice(0,180)},502);
         }
       }
       const message = update.message || update.edited_message;
@@ -337,6 +365,37 @@ export default {
       const { results } = await env.DB.prepare(sql).bind(...args).all();
       return respond({ ok: true, conversations: results });
     }
+    if (url.pathname === "/api/orders" && request.method === "GET") {
+      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const status=(url.searchParams.get("status")||"").trim();
+      let sql="SELECT id,conversation_id,peer_id,customer_name,username,order_type,plan_code,plan_title,amount_toman,status,admin_note,created_at,updated_at FROM subscription_orders";
+      const args=[];
+      if(status){sql+=" WHERE status=?";args.push(status)}
+      sql+=" ORDER BY created_at DESC LIMIT 200";
+      const {results}=await env.DB.prepare(sql).bind(...args).all();
+      return respond({ok:true,orders:results||[]});
+    }
+    const orderStatusMatch=url.pathname.match(/^\/api\/orders\/([^/]+)\/status$/);
+    if(orderStatusMatch && request.method==="POST") {
+      const actor=await authenticate(request,env);
+      if(!actor || actor.role==="viewer") return respond({ok:false,error:"unauthorized"},403);
+      const orderId=decodeURIComponent(orderStatusMatch[1]);
+      const data=await safeJson(request);
+      const status=["pending_review","approved","rejected"].includes(data?.status)?data.status:null;
+      if(!status) return respond({ok:false,error:"invalid_status"},400);
+      const order=await env.DB.prepare("SELECT id,peer_id,customer_name,plan_title,amount_toman FROM subscription_orders WHERE id=?").bind(orderId).first();
+      if(!order) return respond({ok:false,error:"order_not_found"},404);
+      await env.DB.prepare("UPDATE subscription_orders SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,String(data?.admin_note||"").slice(0,500),orderId).run();
+      await audit(env,actor,"subscription.order.status",orderId,{status});
+      if(status==="approved" || status==="rejected") {
+        const message=status==="approved"
+          ?"✅ پرداخت سفارش "+orderId+" تأیید شد. درخواست شما برای فعال‌سازی در حال پیگیری است."
+          :"❗ سفارش "+orderId+" تأیید نشد. لطفاً برای بررسی بیشتر با پشتیبانی در ارتباط باشید.";
+        await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:order.peer_id,text:message})}).catch(()=>{});
+      }
+      return respond({ok:true,order:await env.DB.prepare("SELECT * FROM subscription_orders WHERE id=?").bind(orderId).first()});
+    }
+
     const customerMatch=url.pathname.match(/^\/api\/customers\/([^/]+)$/);
     if(customerMatch && (request.method==="GET" || request.method==="POST")) {
       if(!env.DB) return respond({ok:false,error:"database_not_configured"},503);
@@ -737,6 +796,9 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_rules (id TEXT PRIMARY KEY,keyword TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(keyword,category))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_alerts (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_profiles (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,phone TEXT NOT NULL DEFAULT '',service_plan TEXT NOT NULL DEFAULT '',amount INTEGER NOT NULL DEFAULT 0,paid_amount INTEGER NOT NULL DEFAULT 0,expires_at TEXT,status TEXT NOT NULL DEFAULT 'active',tags TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_orders (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,peer_id TEXT NOT NULL,customer_name TEXT NOT NULL,username TEXT,order_type TEXT NOT NULL CHECK(order_type IN ('purchase','renewal')),plan_code TEXT NOT NULL,plan_title TEXT NOT NULL,amount_toman INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending_review' CHECK(status IN ('pending_review','approved','rejected')),admin_note TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_subscription_orders_status ON subscription_orders(status,created_at DESC)").run();
+
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_expiry ON customer_profiles(expires_at)").run();
     const defaults=[["تمدید","renewal","high"],["فیلترشکن","renewal","high"],["vpn","renewal","high"],["خرید","purchase","normal"],["قیمت","price","normal"],["اشتراک","renewal","high"],["اتصال","support","normal"],["قطعی","outage","high"],["حجم","support","normal"],["سرور","support","normal"],["خرید اکانت","purchase","high"]];
     for(const [keyword,category,priority] of defaults) await env.DB.prepare("INSERT OR IGNORE INTO keyword_rules(id,keyword,category,priority,enabled) VALUES(?,?,?,?,1)").bind("kw-"+keyword.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g,"-")+"-"+category,keyword,category,priority).run();
