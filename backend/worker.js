@@ -220,6 +220,8 @@ export default {
         if(media && (media.type==="photo" || media.type==="document")) {
           const pendingOrder=await env.DB.prepare("SELECT id,order_type,plan_title FROM subscription_orders WHERE peer_id=? AND status='pending_review' ORDER BY created_at DESC LIMIT 1").bind(peerId).first();
           if(pendingOrder) {
+            const receiptMessage=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
+            if(receiptMessage) await env.DB.prepare("UPDATE subscription_orders SET receipt_message_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(receiptMessage.id,pendingOrder.id).run();
             const receiptReply="✅ رسید شما دریافت شد و به سفارش‌تان پیوست شد.\n\n🔎 وضعیت سفارش: «در حال بررسی»\n\nپس از بررسی پرداخت، نتیجه از طریق همین ربات به شما اطلاع داده می‌شود.";
             await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:peerId,text:receiptReply})});
             await audit(env,{id:"telegram:"+peerId,label:title},"subscription.receipt.received",pendingOrder.id,{media:media.type});
@@ -376,7 +378,7 @@ export default {
     if (url.pathname === "/api/orders" && request.method === "GET") {
       if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const status=(url.searchParams.get("status")||"").trim();
-      let sql="SELECT id,conversation_id,peer_id,customer_name,username,order_type,plan_code,plan_title,amount_toman,status,admin_note,created_at,updated_at FROM subscription_orders";
+      let sql="SELECT id,conversation_id,peer_id,customer_name,username,order_type,plan_code,plan_title,amount_toman,status,admin_note,receipt_message_id,created_at,updated_at FROM subscription_orders";
       const args=[];
       if(status){sql+=" WHERE status=?";args.push(status)}
       sql+=" ORDER BY created_at DESC LIMIT 200";
@@ -805,6 +807,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_alerts (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_profiles (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,phone TEXT NOT NULL DEFAULT '',service_plan TEXT NOT NULL DEFAULT '',amount INTEGER NOT NULL DEFAULT 0,paid_amount INTEGER NOT NULL DEFAULT 0,expires_at TEXT,status TEXT NOT NULL DEFAULT 'active',tags TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_orders (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,peer_id TEXT NOT NULL,customer_name TEXT NOT NULL,username TEXT,order_type TEXT NOT NULL CHECK(order_type IN ('purchase','renewal')),plan_code TEXT NOT NULL,plan_title TEXT NOT NULL,amount_toman INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending_review' CHECK(status IN ('pending_review','approved','rejected')),admin_note TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    try { await env.DB.prepare("ALTER TABLE subscription_orders ADD COLUMN receipt_message_id TEXT").run(); } catch {}
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_subscription_orders_status ON subscription_orders(status,created_at DESC)").run();
 
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_expiry ON customer_profiles(expires_at)").run();
