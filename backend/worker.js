@@ -217,6 +217,14 @@ export default {
           const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
           if(saved) await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(saved.id,media.type,media.file_id,media.file_name,media.mime_type,media.file_size).run();
         }
+        if(media && (media.type==="photo" || media.type==="document")) {
+          const pendingOrder=await env.DB.prepare("SELECT id,order_type,plan_title FROM subscription_orders WHERE peer_id=? AND status='pending_review' ORDER BY created_at DESC LIMIT 1").bind(peerId).first();
+          if(pendingOrder) {
+            const receiptReply="✅ رسید شما دریافت شد و به سفارش‌تان پیوست شد.\n\n🔎 وضعیت سفارش: «در حال بررسی»\n\nپس از بررسی پرداخت، نتیجه از طریق همین ربات به شما اطلاع داده می‌شود.";
+            await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:peerId,text:receiptReply})});
+            await audit(env,{id:"telegram:"+peerId,label:title},"subscription.receipt.received",pendingOrder.id,{media:media.type});
+          }
+        }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
         const command = String(message.text || "").trim().split(/\s+/)[0].toLowerCase();
         if (command === "/start" || command === "/menu" || isFirstContact) {
