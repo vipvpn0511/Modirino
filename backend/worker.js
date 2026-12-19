@@ -21,7 +21,7 @@ export default {
       return new Response(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیرینو | راه‌اندازی تلگرام</title><style>body{margin:0;background:#101014;color:#f5f1e8;font:16px sans-serif;display:grid;place-items:center;min-height:100vh}.card{width:min(90%,420px);box-sizing:border-box;padding:26px;border:1px solid #6d5930;border-radius:22px;background:#1b1a1b}h2{color:#e6c477}input,button{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;margin:9px 0;font-size:15px}input{background:#101014;border:1px solid #555;color:white}button{background:#d6b66c;border:0;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bce6c5}</style><main class="card"><h2>مدیرینو | اتصال ربات</h2><p>کلید مدیریتی را وارد کن تا Webhook ربات ثبت شود. کلید فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="set">ثبت اتصال ربات</button><button id="check">بررسی وضعیت اتصال</button><pre id="out">آماده</pre><script>const out=document.getElementById('out'),key=document.getElementById('key');async function call(path,method){if(!key.value){out.textContent='ابتدا کلید مدیریتی را وارد کن.';return}out.textContent='در حال بررسی...';try{const r=await fetch(path,{method,headers:{'Authorization':'Bearer '+key.value}});const d=await r.json();out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent='خطا در ارتباط با سرور'}}document.getElementById('set').onclick=()=>call('/api/admin/telegram/set-webhook','POST');document.getElementById('check').onclick=()=>call('/api/admin/telegram/webhook-info','GET');</script></main></html>`, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
     if (url.pathname === "/api/health" && request.method === "GET") {
-      return respond({ ok: true, service: "modirino-api", version: "0.7.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY), fcm_configured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON) });
+      return respond({ ok: true, service: "modirino-api", version: "0.8.0", database_bound: Boolean(env.DB), admin_api_key_configured: Boolean(env.ADMIN_API_KEY), bot_token_configured: Boolean(env.BOT_TOKEN), bot_webhook_secret_configured: Boolean(env.BOT_WEBHOOK_SECRET), push_configured: Boolean(env.VAPID_PRIVATE_KEY), fcm_configured: Boolean(env.FCM_SERVICE_ACCOUNT_JSON) });
     }
 
 
@@ -293,6 +293,33 @@ export default {
       sql += "ORDER BY last_message_at DESC LIMIT 100";
       const { results } = await env.DB.prepare(sql).bind(...args).all();
       return respond({ ok: true, conversations: results });
+    }
+    const customerMatch=url.pathname.match(/^\/api\/customers\/([^/]+)$/);
+    if(customerMatch && (request.method==="GET" || request.method==="PUT")) {
+      if(!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      let conversationId;
+      try { conversationId=decodeURIComponent(customerMatch[1]); } catch { return respond({ok:false,error:"invalid_conversation_id"},400); }
+      if(!conversationId || conversationId.length>200) return respond({ok:false,error:"invalid_conversation_id"},400);
+      const conversation=await env.DB.prepare("SELECT id FROM conversations WHERE id=?").bind(conversationId).first();
+      if(!conversation) return respond({ok:false,error:"conversation_not_found"},404);
+      if(request.method==="GET") {
+        const profile=await env.DB.prepare("SELECT conversation_id,phone,service_plan,amount,paid_amount,expires_at,status,tags,notes,updated_at FROM customer_profiles WHERE conversation_id=?").bind(conversationId).first();
+        return respond({ok:true,profile:profile||{conversation_id:conversationId,phone:"",service_plan:"",amount:0,paid_amount:0,expires_at:null,status:"active",tags:"",notes:""}});
+      }
+      const data=await safeJson(request);
+      if(!data || typeof data!=="object") return respond({ok:false,error:"invalid_request"},400);
+      const clean=(value,max)=>String(value??"").trim().slice(0,max);
+      const amount=Math.max(0,Math.min(1000000000000,Math.floor(Number(data.amount)||0)));
+      const paid=Math.max(0,Math.min(1000000000000,Math.floor(Number(data.paid_amount)||0)));
+      const expiry=clean(data.expires_at,10);
+      if(expiry && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(expiry)) return respond({ok:false,error:"invalid_expiry_date"},400);
+      const status=["active","pending","blocked"].includes(data.status)?data.status:"active";
+      const values=[conversationId,clean(data.phone,40),clean(data.service_plan,80),amount,paid,expiry||null,status,clean(data.tags,240),clean(data.notes,2000)];
+      await env.DB.prepare("INSERT INTO customer_profiles(conversation_id,phone,service_plan,amount,paid_amount,expires_at,status,tags,notes,updated_at) VALUES(?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id) DO UPDATE SET phone=excluded.phone,service_plan=excluded.service_plan,amount=excluded.amount,paid_amount=excluded.paid_amount,expires_at=excluded.expires_at,status=excluded.status,tags=excluded.tags,notes=excluded.notes,updated_at=CURRENT_TIMESTAMP").bind(...values).run();
+      await audit(env,await authenticate(request,env),"customer.profile.update",conversationId,{status,expires_at:expiry||null});
+      const profile=await env.DB.prepare("SELECT conversation_id,phone,service_plan,amount,paid_amount,expires_at,status,tags,notes,updated_at FROM customer_profiles WHERE conversation_id=?").bind(conversationId).first();
+      return respond({ok:true,profile});
     }
     if (url.pathname.startsWith("/api/media/") && request.method === "GET") {
       if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
@@ -666,6 +693,8 @@ async function ensureSchema(env) {
     await env.DB.prepare("INSERT OR IGNORE INTO keyword_config(id,enabled) VALUES(1,1)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_rules (id TEXT PRIMARY KEY,keyword TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(keyword,category))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_alerts (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_profiles (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,phone TEXT NOT NULL DEFAULT '',service_plan TEXT NOT NULL DEFAULT '',amount INTEGER NOT NULL DEFAULT 0,paid_amount INTEGER NOT NULL DEFAULT 0,expires_at TEXT,status TEXT NOT NULL DEFAULT 'active',tags TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_expiry ON customer_profiles(expires_at)").run();
     const defaults=[["تمدید","renewal","high"],["فیلترشکن","renewal","high"],["vpn","renewal","high"],["خرید","purchase","normal"],["قیمت","price","normal"],["اشتراک","renewal","high"],["اتصال","support","normal"],["قطعی","outage","high"],["حجم","support","normal"],["سرور","support","normal"],["خرید اکانت","purchase","high"]];
     for(const [keyword,category,priority] of defaults) await env.DB.prepare("INSERT OR IGNORE INTO keyword_rules(id,keyword,category,priority,enabled) VALUES(?,?,?,?,1)").bind("kw-"+keyword.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g,"-")+"-"+category,keyword,category,priority).run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)").run();
