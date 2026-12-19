@@ -1,17 +1,6 @@
 name: Build Modirino APK
 
 on:
-  push:
-    branches: [main, joyride-native-reliability, pushy-mqtt-notifications]
-    paths:
-      - "assets/**"
-      - "index.html"
-      - "manifest.webmanifest"
-      - "sw.js"
-      - "package.json"
-      - "capacitor.config.json"
-      - "native-bridge.js"
-      - ".github/workflows/android-apk.yml"
   workflow_dispatch:
 
 permissions:
