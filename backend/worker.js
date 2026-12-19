@@ -166,7 +166,7 @@ export default {
             const active=await env.DB.prepare("SELECT id,keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
             matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
           }
-          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+conversationId+"-"+externalId};
+          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+conversationId+"-"+externalId};
           if(matched.length) {
             const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
             const words=[...new Set(matched.map(x=>x.keyword))];
@@ -175,7 +175,7 @@ export default {
             if(saved) inserted=await env.DB.prepare("INSERT OR IGNORE INTO keyword_alerts(id,conversation_id,external_id,matched_keywords,category) VALUES(?,?,?,?,?)").bind(id(),conversationId,externalId,JSON.stringify(words),category).run();
             if(inserted.meta?.changes!==0) {
               const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
-              pushPayload={title:"🚨 "+(labels[category]||"هشدار کلمه کلیدی")+" · "+title,body:"کلمات: "+words.join("، ")+" | "+String(body).slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+externalId};
+              pushPayload={title:"🚨 "+(labels[category]||"هشدار کلمه کلیدی")+" · "+title,body:"کلمات: "+words.join("، ")+" | "+String(body).slice(0,100),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+externalId};
               await audit(env,{id:"system",label:"رادار کلمات"},"keyword.match",conversationId,{keywords:words,category,external_id:externalId});
             }
           }
@@ -212,6 +212,15 @@ export default {
       await audit(env,actor,"push.fcm.register",fcmToken.slice(0,24),{platform});
       return respond({ok:true,registered:true,delivery_ready:Boolean(env.FCM_SERVICE_ACCOUNT_JSON)});
     }
+    if (url.pathname === "/api/push/pushy/register" && request.method === "POST") {
+      if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const data=await safeJson(request), deviceToken=String(data?.token||"").trim();
+      if(deviceToken.length<12 || deviceToken.length>256) return respond({ok:false,error:"invalid_pushy_token"},400);
+      await env.DB.prepare("INSERT INTO pushy_devices(token,admin_id,created_at,updated_at) VALUES(?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(token) DO UPDATE SET admin_id=excluded.admin_id,updated_at=CURRENT_TIMESTAMP").bind(deviceToken,actor.id).run();
+      await audit(env,actor,"push.pushy.register",deviceToken.slice(0,20),{});
+      return respond({ok:true,registered:true,delivery_ready:Boolean(env.PUSHY_SECRET_API_KEY)});
+    }
     if (url.pathname === "/api/push/poll" && request.method === "GET") {
       const actor=await authenticate(request,env);
       if(!actor) return respond({ok:false,error:"unauthorized"},401);
@@ -228,7 +237,8 @@ export default {
       const count=await env.DB.prepare("SELECT COUNT(*) AS total FROM push_subscriptions").first();
       const {results}=await env.DB.prepare("SELECT details,created_at FROM audit_logs WHERE action='push.delivery' ORDER BY created_at DESC LIMIT 10").all();
       const fcmCount=await env.DB.prepare("SELECT COUNT(*) AS total FROM fcm_devices").first();
-      return respond({ok:true,subscriptions:Number(count?.total||0),fcm_devices:Number(fcmCount?.total||0),fcm_configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),recent:results||[]});
+      const pushyCount=await env.DB.prepare("SELECT COUNT(*) AS total FROM pushy_devices").first();
+      return respond({ok:true,subscriptions:Number(count?.total||0),fcm_devices:Number(fcmCount?.total||0),fcm_configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),pushy_devices:Number(pushyCount?.total||0),pushy_configured:Boolean(env.PUSHY_SECRET_API_KEY),recent:results||[]});
     }
 
 
@@ -568,10 +578,39 @@ async function sendFcmToAll(env,payload) {
   }
   return report;
 }
+async function sendPushyToAll(env,payload) {
+  if(!env.PUSHY_SECRET_API_KEY) return {configured:false,attempted:0,sent:0,failed:0};
+  const {results}=await env.DB.prepare("SELECT token FROM pushy_devices LIMIT 500").all();
+  const tokens=(results||[]).map(row=>row.token).filter(Boolean);
+  const report={configured:true,attempted:tokens.length,sent:0,failed:0};
+  if(!tokens.length) return report;
+  const response=await fetch("https://api.pushy.me/push?api_key="+encodeURIComponent(env.PUSHY_SECRET_API_KEY),{
+    method:"POST",
+    headers:{"content-type":"application/json"},
+    body:JSON.stringify({to:tokens,data:{
+      message:String(payload.body||"پیام جدید تلگرام").slice(0,240),
+      title:String(payload.title||"پیام جدید در مدیرینو").slice(0,100),
+      body:String(payload.body||"").slice(0,240),
+      conversation_id:String(payload.conversation_id||""),
+      url:String(payload.url||"https://vipvpn0511.github.io/Modirino/")
+    },time_to_live:86400})
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok || result.success!==true) {
+    report.failed=tokens.length;
+    report.error=String(result.error||result.code||"PUSHY_HTTP_"+response.status).slice(0,180);
+    return report;
+  }
+  report.sent=typeof result.info?.devices==="number"?result.info.devices:tokens.length;
+  report.failed=Array.isArray(result.info?.failed)?result.info.failed.length:0;
+  report.push_id=result.id||null;
+  return report;
+}
+
 async function sendPushToAll(env,payload) {
   if(!env.DB) throw new Error("database_not_configured");
   const {results}=await env.DB.prepare("SELECT endpoint,p256dh,auth FROM push_subscriptions LIMIT 200").all();
-  const report={attempted:(results||[]).length,sent:0,failed:0,removed:0,details:[],fcm:null};
+  const report={attempted:(results||[]).length,sent:0,failed:0,removed:0,details:[],fcm:null,pushy:null};
   if(results?.length && env.VAPID_PRIVATE_KEY) {
     for(const sub of results) {
       let host="unknown"; try { host=new URL(sub.endpoint).hostname; } catch {}
@@ -585,8 +624,13 @@ async function sendPushToAll(env,payload) {
       } catch(error) { report.failed++; report.details.push({host,error:String(error?.message||error).slice(0,180)}); }
     }
   }
-  try { report.fcm=await sendFcmToAll(env,payload); }
-  catch(error) { report.fcm={configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),error:String(error?.message||error).slice(0,180)}; }
+  try { report.pushy=await sendPushyToAll(env,payload); }
+  catch(error) { report.pushy={configured:Boolean(env.PUSHY_SECRET_API_KEY),error:String(error?.message||error).slice(0,180)}; }
+  if(env.PUSHY_SECRET_API_KEY) report.fcm={configured:false,skipped:"Pushy MQTT is the active Android transport"};
+  else {
+    try { report.fcm=await sendFcmToAll(env,payload); }
+    catch(error) { report.fcm={configured:Boolean(env.FCM_SERVICE_ACCOUNT_JSON),error:String(error?.message||error).slice(0,180)}; }
+  }
   return report;
 }
 
@@ -613,6 +657,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS message_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,media_type TEXT NOT NULL,file_id TEXT NOT NULL,file_name TEXT,mime_type TEXT,file_size INTEGER)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS fcm_devices (token TEXT PRIMARY KEY,admin_id TEXT NOT NULL,platform TEXT NOT NULL DEFAULT 'android',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushy_devices (token TEXT PRIMARY KEY,admin_id TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (credential_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,public_key TEXT NOT NULL,counter INTEGER NOT NULL DEFAULT 0,transports TEXT,device_type TEXT,backed_up INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id,active)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY,challenge TEXT NOT NULL,purpose TEXT NOT NULL,user_id TEXT NOT NULL,expires_at TEXT NOT NULL)").run();

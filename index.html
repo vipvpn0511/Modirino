@@ -415,32 +415,20 @@ async function loadMessages(){if(!selected)return;var d=await call("/api/message
 async function send(){if(!selected)return;var text=el("reply").value.trim();if(!text)return;el("send").disabled=true;try{await call("/api/messages/send","POST",{conversation_id:selected.id,text:text,reply_to_message_id:window.modirinoReplyTarget?.id||null});el("reply").value="";clearReplyTarget();await loadMessages();await refresh(true)}catch(e){alert(e.message)}finally{el("send").disabled=false}}
 async function archive(){if(!selected)return;try{await call("/api/conversations/archive","POST",{conversation_id:selected.id,archived:!archived});selected=null;el("chatTitle").textContent="یک گفتگو انتخاب کن";el("chatMeta").textContent="";el("messages").textContent="";el("reply").disabled=true;el("send").disabled=true;el("archive").disabled=true;await refresh(true)}catch(e){alert(e.message)}}
 async function loadAdminPanel(){el("adminPanel").classList.remove("hidden");try{var d=await call("/api/admins");el("adminItems").textContent="";(d.admins||[]).forEach(function(a){var row=document.createElement("div");row.style.padding="8px 0";row.textContent=a.label+" · "+a.role+" · "+(a.active?"فعال":"غیرفعال");if(a.active){var off=document.createElement("button");off.className="btn secondary";off.textContent="قطع دسترسی";off.style.marginRight="8px";off.onclick=async function(){if(confirm("دسترسی این ادمین قطع شود؟")){await fetch(API+"/api/admins/"+encodeURIComponent(a.id),{method:"DELETE",headers:{"Authorization":"Bearer "+token}});loadAdminPanel()}};row.appendChild(off)}el("adminItems").appendChild(row)})}catch(e){el("adminItems").textContent="این بخش فقط برای مالک اصلی فعال است."}try{var a=await call("/api/audit");el("auditItems").textContent="";(a.events||[]).forEach(function(x){var p=document.createElement("div");p.style.padding="5px 0";p.textContent=x.actor_label+" · "+x.action+" · "+new Date(x.created_at).toLocaleString("fa-IR");el("auditItems").appendChild(p)})}catch(e){el("auditItems").textContent="گزارش فعالیت در دسترس نیست."}try{var p=await call("/api/reports/performance");el("performanceItems").textContent="";if(!p.operators.length){el("performanceItems").textContent="هنوز پاسخی ثبت نشده است."}else p.operators.forEach(function(x){var row=document.createElement("div");row.style.padding="6px 0";row.textContent=x.actor_label+" · "+fa(x.sent_count)+" پاسخ · آخرین فعالیت: "+(x.last_activity?new Date(x.last_activity).toLocaleString("fa-IR"):"—");el("performanceItems").appendChild(row)})}catch(e){el("performanceItems").textContent="گزارش عملکرد فقط برای مالک و مدیر قابل مشاهده است."}}
-async function loadPushStatus(){var out=el("pushStatusItems");out.textContent="در حال بررسی...";try{var d=await call("/api/admin/push/status");var lines=["اشتراک‌های مرورگر: "+fa(d.subscriptions||0),"دستگاه‌های اندروید ثبت‌شده: "+fa(d.fcm_devices||0)];if(!Number(d.subscriptions||0)&&!Number(d.fcm_devices||0))lines.push("هنوز هیچ دستگاهی برای دریافت اعلان ثبت نشده است.");(d.recent||[]).forEach(function(x){var v={};try{v=JSON.parse(x.details||"{}")}catch(e){};lines.push("آخرین ارسال: "+new Date(x.created_at).toLocaleString("fa-IR"));if(v.attempted!==undefined)lines.push("مرورگر · تلاش: "+fa(v.attempted)+" · موفق: "+fa(v.sent||0)+" · ناموفق: "+fa(v.failed||0));if(v.fcm){lines.push("اندروید · تلاش: "+fa(v.fcm.attempted||0)+" · موفق: "+fa(v.fcm.sent||0)+" · ناموفق: "+fa(v.fcm.failed||0)+(v.fcm.error?" · خطا: "+v.fcm.error:""));(v.fcm.details||[]).forEach(function(z){lines.push("خطای FCM: "+(z.code||"نامشخص")+" · HTTP "+(z.http_status||"-")+" · "+(z.message||""))})}(v.details||[]).forEach(function(z){lines.push("نتیجه: "+(z.status||z.error||"نامشخص"))})});if(!(d.recent||[]).length)lines.push("هنوز گزارشی از ارسال اعلان ثبت نشده است.");out.textContent=lines.join("\n")}catch(e){out.textContent="خطا در دریافت گزارش: "+e.message}}
+async function loadPushStatus(){var out=el("pushStatusItems");out.textContent="در حال بررسی...";try{var d=await call("/api/admin/push/status");var lines=["اشتراک‌های مرورگر: "+fa(d.subscriptions||0),"دستگاه‌های FCM قدیمی: "+fa(d.fcm_devices||0),"دستگاه‌های Pushy MQTT: "+fa(d.pushy_devices||0),"سرویس Pushy روی سرور: "+(d.pushy_configured?"آماده":"کلید API تنظیم نشده")];if(!Number(d.subscriptions||0)&&!Number(d.fcm_devices||0)&&!Number(d.pushy_devices||0))lines.push("هنوز هیچ دستگاهی برای دریافت اعلان ثبت نشده است.");(d.recent||[]).forEach(function(x){var v={};try{v=JSON.parse(x.details||"{}")}catch(e){};lines.push("آخرین ارسال: "+new Date(x.created_at).toLocaleString("fa-IR"));if(v.attempted!==undefined)lines.push("مرورگر · تلاش: "+fa(v.attempted)+" · موفق: "+fa(v.sent||0)+" · ناموفق: "+fa(v.failed||0));if(v.pushy){lines.push("Pushy MQTT · تلاش: "+fa(v.pushy.attempted||0)+" · موفق: "+fa(v.pushy.sent||0)+" · ناموفق: "+fa(v.pushy.failed||0)+(v.pushy.error?" · خطا: "+v.pushy.error:""))}if(v.fcm){lines.push("FCM · تلاش: "+fa(v.fcm.attempted||0)+" · موفق: "+fa(v.fcm.sent||0)+" · ناموفق: "+fa(v.fcm.failed||0)+(v.fcm.error?" · خطا: "+v.fcm.error:""));(v.fcm.details||[]).forEach(function(z){lines.push("خطای FCM: "+(z.code||"نامشخص")+" · HTTP "+(z.http_status||"-")+" · "+(z.message||""))})}(v.details||[]).forEach(function(z){lines.push("نتیجه: "+(z.status||z.error||"نامشخص"))})});if(!(d.recent||[]).length)lines.push("هنوز گزارشی از ارسال اعلان ثبت نشده است.");out.textContent=lines.join("\n")}catch(e){out.textContent="خطا در دریافت گزارش: "+e.message}}
 async function createAdmin(e){e.preventDefault();var label=el("adminLabel").value.trim();if(!label)return;try{var d=await call("/api/admins","POST",{label:label,role:el("adminRole").value});el("newAdminKey").textContent="کلید یک‌بارنمایش (همین حالا کپی و امن نگهداری کن): "+d.key;el("adminLabel").value="";await loadAdminPanel()}catch(e){alert(e.message)}}
 el("adminsBtn").onclick=loadAdminPanel;el("adminForm").onsubmit=createAdmin;el("pushStatusBtn").onclick=loadPushStatus;
 el("nativeNotifyBtn").onclick=async function(){
-  var btn=el("nativeNotifyBtn");btn.disabled=true;btn.textContent="در حال ثبت دستگاه در Firebase...";
+  var btn=el("nativeNotifyBtn");btn.disabled=true;btn.textContent="در حال اتصال به شبکه مستقل اعلان...";
   try{
     if(!window.ModirinoNative||!window.ModirinoNative.isNative)throw Error("این قابلیت فقط در APK اندروید فعال است.");
-    var fcmError=null,registered=false;
-    try{
-      var fcmToken=await window.ModirinoNative.registerPush(null,function(n){if(n)refresh(true).catch(function(){});});
-      if(!fcmToken)throw Error("توکن Firebase دریافت نشد.");
-      var result=await call("/api/push/fcm/register","POST",{token:fcmToken,platform:"android"});
-      registered=!!result.delivery_ready;
-      if(!registered)fcmError=Error("کلید ارسال Firebase روی سرور فعال نیست.");
-    }catch(error){fcmError=error;}
-    if(registered){
-      await window.ModirinoNative.stopBackgroundWatch().catch(function(){});
-      btn.textContent="اعلان Firebase فعال است";
-      alert("دستگاه با موفقیت در Firebase ثبت شد. اعلان در پس‌زمینه و حالت بسته از مسیر اندروید ارسال می‌شود.");
-    }else{
-      await window.ModirinoNative.requestNotificationPermission();
-      await window.ModirinoNative.startBackgroundWatch(token);
-      btn.textContent="اعلان مستقل فعال است · پشتیبان";
-      alert("ارسال Firebase در دسترس نبود؛ روش مستقل پشتیبان فعال شد.\nجزئیات Firebase: "+(fcmError&&fcmError.message?fcmError.message:"نامشخص"));
-    }
-  }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای فعال‌سازی"}
+    await window.ModirinoNative.requestNotificationPermission();
+    var deviceToken=await window.ModirinoNative.registerPushy();
+    var result=await call("/api/push/pushy/register","POST",{token:deviceToken});
+    if(!result.registered)throw Error("ثبت دستگاه در سرور انجام نشد.");
+    btn.textContent=result.delivery_ready?"اعلان مستقل Pushy فعال است":"دستگاه ثبت شد؛ کلید سرور باقی مانده";
+    alert(result.delivery_ready?"دستگاه به شبکه مستقل اعلان متصل شد. اعلان‌ها از مسیر MQTT ارسال می‌شوند و به Firebase وابسته نیستند.":"دستگاه ثبت شد؛ فقط کلید محرمانه Pushy باید روی سرور تنظیم شود تا ارسال پیام‌ها فعال شود.");
+  }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای اعلان مستقل"}
   finally{btn.disabled=false}
 };
 el("notifyBtn").onclick=async function(){
@@ -588,6 +576,7 @@ renderList=function(){
 el("historySearch").addEventListener("input",applyHistorySearch);el("cancelReply").addEventListener("click",clearReplyTarget);el("backToList").addEventListener("click",function(){var w=el("items").closest(".workspace");if(w)w.classList.remove("mobile-chat");window.scrollTo({top:0,behavior:"smooth"});});
 el("loginBtn").addEventListener("click",login);
 el("key").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();login()}});
+window.addEventListener("modirino-push-received",function(){if(token&&!el("app").classList.contains("hidden"))refresh(true).catch(function(){})});
 window.modirinoPendingConversation="";window.addEventListener("modirino-push-open",function(event){var notification=event.detail||{};var data=notification.data||{};var conversation="";try{var pushedUrl=new URL(data.url||"",location.href);conversation=pushedUrl.searchParams.get("conversation")||data.conversation_id||""}catch(_){conversation=data.conversation_id||""}if(!conversation)return;window.modirinoPendingConversation=conversation;if(token&&!el("app").classList.contains("hidden"))refresh(true).then(function(){var found=list.find(function(c){return c.id===conversation});if(found)choose(found)}).catch(function(){})});
 installSettingsPanel();
 installKeywordRadar();

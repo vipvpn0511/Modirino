@@ -31,6 +31,13 @@ CREATE INDEX IF NOT EXISTS idx_messages_conversation_time
 CREATE INDEX IF NOT EXISTS idx_conversations_recent
   ON conversations(last_message_at DESC);
 
+CREATE TABLE IF NOT EXISTS pushy_devices (
+  token TEXT PRIMARY KEY,
+  admin_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 CREATE TABLE IF NOT EXISTS webhook_events (
   id TEXT PRIMARY KEY,
   source TEXT NOT NULL,

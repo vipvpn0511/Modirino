@@ -2,14 +2,13 @@ name: Build Modirino APK
 
 on:
   push:
-    branches: [main, joyride-native-reliability]
+    branches: [main, joyride-native-reliability, pushy-mqtt-notifications]
     paths:
       - "index.html"
       - "manifest.webmanifest"
       - "sw.js"
       - "package.json"
       - "capacitor.config.json"
-      - "google-services.json"
       - "native-bridge.js"
       - ".github/workflows/android-apk.yml"
   workflow_dispatch:
@@ -45,7 +44,10 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       - name: Install dependencies
-        run: npm install
+        run: |
+          npm install
+          npm install pushy-cordova
+          npm install ./node_modules/pushy-cordova/receiver/
 
       - name: Prepare web assets
         run: |
@@ -56,255 +58,62 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
 
-      - name: Add independent Android notification service
+      - name: Configure Pushy MQTT background service
         run: |
+          npx cap sync android
           python3 - <<'PY'
           from pathlib import Path
           import re
           main = next(Path("android/app/src/main").rglob("MainActivity.java"))
-          source = main.read_text()
-          package = re.search(r"package\s+([\w.]+);", source).group(1)
+          package = re.search(r"package\s+([\w.]+);", main.read_text()).group(1)
           base = main.parent
-          (base / "MainActivity.java").write_text(f"""package {package};
-          import android.os.Bundle;
-          import com.getcapacitor.BridgeActivity;
-          public class MainActivity extends BridgeActivity {{
-            @Override public void onCreate(Bundle savedInstanceState) {{
-              registerPlugin(MessageWatchPlugin.class);
-              super.onCreate(savedInstanceState);
-            }}
-          }}
-          """)
-          (base / "MessageWatchPlugin.java").write_text(f"""package {package};
-          import android.content.Intent;
-          import android.content.SharedPreferences;
-          import android.os.Build;
-          import com.getcapacitor.Plugin;
-          import com.getcapacitor.PluginCall;
-          import com.getcapacitor.PluginMethod;
-          import com.getcapacitor.annotation.CapacitorPlugin;
-          @CapacitorPlugin(name = "MessageWatch")
-          public class MessageWatchPlugin extends Plugin {{
-            @PluginMethod public void start(PluginCall call) {{
-              String token = call.getString("token", "");
-              if (token.isEmpty()) {{ call.reject("نشست ورود معتبر نیست."); return; }}
-              SharedPreferences prefs = getContext().getSharedPreferences("modirino_watch", 0);
-              String previous = prefs.getString("token", "");
-              SharedPreferences.Editor edit = prefs.edit().putString("token", token);
-              if (!token.equals(previous)) edit.remove("last_created_at").remove("last_id");
-              edit.apply();
-              Intent intent = new Intent(getContext(), MessageWatchService.class);
-              if (Build.VERSION.SDK_INT >= 26) getContext().startForegroundService(intent);
-              else getContext().startService(intent);
-              call.resolve();
-            }}
-            @PluginMethod public void stop(PluginCall call) {{
-              getContext().getSharedPreferences("modirino_watch", 0).edit().clear().apply();
-              getContext().stopService(new Intent(getContext(), MessageWatchService.class));
-              call.resolve();
-            }}
-          }}
-          """)
-          (base / "MessageWatchService.java").write_text(f"""package {package};
-          import android.app.Notification;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.app.PendingIntent;
-          import android.app.Service;
-          import android.content.Intent;
-          import android.content.SharedPreferences;
-          import android.os.Build;
-          import android.os.IBinder;
-          import android.util.Log;
-          import androidx.core.app.NotificationCompat;
-          import java.io.BufferedReader;
-          import java.io.InputStream;
-          import java.io.InputStreamReader;
-          import java.net.HttpURLConnection;
-          import java.net.URL;
-          import java.net.URLEncoder;
-          import java.text.SimpleDateFormat;
-          import java.util.Date;
-          import java.util.Locale;
-          import java.util.TimeZone;
-          import org.json.JSONArray;
-          import org.json.JSONObject;
-          public class MessageWatchService extends Service {{
-            private static final String TAG = "ModirinoWatch";
-            private static final String CHANNEL = "modirino_watch";
-            private static final String MESSAGE_CHANNEL = "modirino_messages";
-            private volatile boolean running = false;
-            private Thread worker;
-            private SharedPreferences prefs;
+          app_class = base / "ModirinoApplication.java"
+          app_class.write_text(f"""package {package};
+          import android.app.Application;
+          import me.pushy.sdk.Pushy;
+          public class ModirinoApplication extends Application {{
             @Override public void onCreate() {{
               super.onCreate();
-              prefs = getSharedPreferences("modirino_watch", 0);
-              createChannels();
-              startForeground(11001, ongoingNotification());
+              Pushy.toggleForegroundService(true, this);
             }}
-            @Override public int onStartCommand(Intent intent, int flags, int startId) {{
-              String token = prefs.getString("token", "");
-              if (token.isEmpty()) {{ stopSelf(); return START_NOT_STICKY; }}
-              if (worker == null || !worker.isAlive()) {{
-                running = true;
-                worker = new Thread(() -> watchLoop(), "ModirinoMessageWatch");
-                worker.start();
-              }}
-              return START_STICKY;
-            }}
-            private void watchLoop() {{
-              if (prefs.getString("last_created_at", "").isEmpty()) {{
-                prefs.edit().putString("last_created_at", utcNow()).putString("last_id", "").apply();
-              }}
-              while (running) {{
-                try {{ pollMessages(); }}
-                catch (Exception error) {{ Log.w(TAG, "poll failed", error); }}
-                try {{ Thread.sleep(15000); }}
-                catch (InterruptedException ignored) {{ if (!running) break; }}
-              }}
-            }}
-            private void pollMessages() throws Exception {{
-              String token = prefs.getString("token", "");
-              if (token.isEmpty()) {{ running = false; stopSelf(); return; }}
-              String after = prefs.getString("last_created_at", utcNow());
-              String afterId = prefs.getString("last_id", "");
-              String query = "https://modirino-api.aliboysad2021.workers.dev/api/push/poll?after=" +
-                URLEncoder.encode(after, "UTF-8") + "&afterId=" + URLEncoder.encode(afterId, "UTF-8");
-              HttpURLConnection connection = (HttpURLConnection) new URL(query).openConnection();
-              connection.setRequestMethod("GET");
-              connection.setConnectTimeout(12000);
-              connection.setReadTimeout(12000);
-              connection.setRequestProperty("Authorization", "Bearer " + token);
-              connection.setRequestProperty("Cache-Control", "no-store");
-              int status = connection.getResponseCode();
-              if (status == 401) {{
-                showMessage("ورود مدیرینو منقضی شده", "برای ادامه اعلان‌ها دوباره وارد برنامه شو", "session-expired", "", "session-expired");
-                running = false;
-                stopSelf();
-                connection.disconnect();
-                return;
-              }}
-              InputStream stream = status >= 200 && status < 300 ? connection.getInputStream() : connection.getErrorStream();
-              StringBuilder raw = new StringBuilder();
-              if (stream != null) {{
-                BufferedReader reader = new BufferedReader(new InputStreamReader(stream, "UTF-8"));
-                String line;
-                while ((line = reader.readLine()) != null) raw.append(line);
-                reader.close();
-              }}
-              connection.disconnect();
-              if (status < 200 || status >= 300) throw new Exception("HTTP " + status);
-              JSONObject result = new JSONObject(raw.toString());
-              JSONArray items = result.optJSONArray("items");
-              if (items == null) return;
-              for (int i = 0; i < items.length(); i++) {{
-                JSONObject item = items.getJSONObject(i);
-                String id = item.optString("id", "");
-                String created = item.optString("created_at", "");
-                if (id.isEmpty() || created.isEmpty()) continue;
-                String title = item.optString("title", "پیام جدید تلگرام");
-                String body = item.optString("body", "پیام جدید دریافت شد");
-                String conversation = item.optString("conversation_id", "");
-                String external = item.optString("external_id", id);
-                showMessage(title, body, id, conversation, external);
-                prefs.edit().putString("last_created_at", created).putString("last_id", id).apply();
-              }}
-            }}
-            private void showMessage(String title, String body, String id, String conversation, String external) {{
-              Intent open = new Intent(this, MainActivity.class);
-              open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-              if (!conversation.isEmpty()) open.putExtra("modirino_conversation", conversation);
-              PendingIntent pending = PendingIntent.getActivity(this, id.hashCode(), open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-              Notification notification = new NotificationCompat.Builder(this, MESSAGE_CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setContentIntent(pending)
-                .setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-                .build();
-              NotificationManager manager = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-              manager.notify("modirino-" + conversation + "-" + external, 0, notification);
-            }}
-            private Notification ongoingNotification() {{
-              Intent open = new Intent(this, MainActivity.class);
-              PendingIntent pending = PendingIntent.getActivity(this, 11001, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-              return new NotificationCompat.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("مدیرینو فعال است")
-                .setContentText("پیام‌های تلگرام در پس‌زمینه بررسی می‌شوند")
-                .setContentIntent(pending)
-                .setOngoing(true)
-                .setPriority(NotificationCompat.PRIORITY_LOW)
-                .build();
-            }}
-            private void createChannels() {{
-              if (Build.VERSION.SDK_INT >= 26) {{
-                NotificationManager manager = getSystemService(NotificationManager.class);
-                manager.createNotificationChannel(new NotificationChannel(CHANNEL, "سرویس اعلان مدیرینو", NotificationManager.IMPORTANCE_LOW));
-                NotificationChannel messages = new NotificationChannel(MESSAGE_CHANNEL, "پیام‌های مدیرینو", NotificationManager.IMPORTANCE_HIGH);
-                messages.setDescription("اعلان پیام‌های جدید تلگرام");
-                messages.enableVibration(true);
-                manager.createNotificationChannel(messages);
-              }}
-            }}
-            private String utcNow() {{
-              SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US);
-              format.setTimeZone(TimeZone.getTimeZone("UTC"));
-              return format.format(new Date());
-            }}
-            @Override public void onDestroy() {{
-              running = false;
-              if (worker != null) worker.interrupt();
-              super.onDestroy();
-            }}
-            @Override public IBinder onBind(Intent intent) {{ return null; }}
           }}
           """)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
           permissions = [
-            '<uses-permission android:name="android.permission.FOREGROUND_SERVICE" />',
-            '<uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />',
-            '<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'
+            "android.permission.INTERNET",
+            "android.permission.WAKE_LOCK",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.SCHEDULE_EXACT_ALARM",
+            "android.permission.FOREGROUND_SERVICE",
+            "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"
           ]
           for permission in permissions:
-            if permission.split('"')[1] not in xml:
-              xml = xml.replace("<application", permission + "\n    <application", 1)
-          if "MessageWatchService" not in xml:
-            xml = xml.replace("</application>", '<service android:name=".MessageWatchService" android:exported="false" android:foregroundServiceType="dataSync" />\n    </application>')
+            if permission not in xml:
+              xml = xml.replace("<application", f'<uses-permission android:name="{permission}" />\n    <application', 1)
+          app_match = re.search(r"<application\b([^>]*)>", xml)
+          if not app_match:
+            raise SystemExit("Android application manifest element missing")
+          attrs = app_match.group(1)
+          if "android:name=" in attrs:
+            attrs = re.sub(r'android:name="[^"]+"', 'android:name=".ModirinoApplication"', attrs)
+          else:
+            attrs += ' android:name=".ModirinoApplication"'
+          xml = xml[:app_match.start(1)] + attrs + xml[app_match.end(1):]
+          service = re.search(r'<service\b[^>]*android:name="me\.pushy\.sdk\.services\.PushySocketService"[^>]*/?>', xml)
+          if service:
+            tag = service.group(0)
+            if "android:foregroundServiceType=" not in tag:
+              tag = tag[:-2] + ' android:foregroundServiceType="remoteMessaging" />'
+            if "android:stopWithTask=" not in tag:
+              tag = tag[:-2] + ' android:stopWithTask="false" />'
+            xml = xml[:service.start()] + tag + xml[service.end():]
+          else:
+            xml = xml.replace("</application>", '<service android:name="me.pushy.sdk.services.PushySocketService" android:exported="false" android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />\n    </application>')
           manifest.write_text(xml)
           PY
-      - name: Add Firebase Android configuration
-        run: |
-          test -f google-services.json
-          mkdir -p android/app
-          cp google-services.json android/app/google-services.json
-
-      - name: Configure Firebase Gradle plugin
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path("android")
-          project = root / "build.gradle"
-          app = root / "app" / "build.gradle"
-          p = project.read_text()
-          if "com.google.gms:google-services" not in p:
-              p = p.replace("dependencies {", "dependencies {\n        classpath 'com.google.gms:google-services:4.4.2'", 1)
-          project.write_text(p)
-          a = app.read_text()
-          if "com.google.gms.google-services" not in a:
-              a += "\napply plugin: 'com.google.gms.google-services'\n"
-          app.write_text(a)
-          PY
-
-      - name: Sync Android project
-        run: npx cap sync android
-
       - name: Build debug APK
         working-directory: android
         run: |
