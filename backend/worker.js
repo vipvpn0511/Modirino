@@ -166,7 +166,7 @@ export default {
             const active=await env.DB.prepare("SELECT id,keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
             matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
           }
-          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+conversationId+"-"+externalId};
+          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+conversationId+"-"+externalId};
           if(matched.length) {
             const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
             const words=[...new Set(matched.map(x=>x.keyword))];
@@ -175,7 +175,7 @@ export default {
             if(saved) inserted=await env.DB.prepare("INSERT OR IGNORE INTO keyword_alerts(id,conversation_id,external_id,matched_keywords,category) VALUES(?,?,?,?,?)").bind(id(),conversationId,externalId,JSON.stringify(words),category).run();
             if(inserted.meta?.changes!==0) {
               const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
-              pushPayload={title:"🚨 "+(labels[category]||"هشدار کلمه کلیدی")+" · "+title,body:"کلمات: "+words.join("، ")+" | "+String(body).slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+externalId};
+              pushPayload={title:"🚨 "+(labels[category]||"هشدار کلمه کلیدی")+" · "+title,body:"کلمات: "+words.join("، ")+" | "+String(body).slice(0,100),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+externalId};
               await audit(env,{id:"system",label:"رادار کلمات"},"keyword.match",conversationId,{keywords:words,category,external_id:externalId});
             }
           }
@@ -591,7 +591,7 @@ async function sendPushyToAll(env,payload) {
       message:String(payload.body||"پیام جدید تلگرام").slice(0,240),
       title:String(payload.title||"پیام جدید در مدیرینو").slice(0,100),
       body:String(payload.body||"").slice(0,240),
-      conversation_id:String(payload.url||"").split("conversation=")[1]||"",
+      conversation_id:String(payload.conversation_id||""),
       url:String(payload.url||"https://vipvpn0511.github.io/Modirino/")
     },time_to_live:86400})
   });
