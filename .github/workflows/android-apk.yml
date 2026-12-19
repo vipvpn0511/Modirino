@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, joyride-native-reliability, pushy-mqtt-notifications]
     paths:
+      - "assets/**"
       - "index.html"
       - "manifest.webmanifest"
       - "sw.js"
@@ -53,10 +54,30 @@ jobs:
         run: |
           mkdir -p www
           cp index.html manifest.webmanifest sw.js www/
+          mkdir -p www/assets
+          cp assets/modirino-icon.svg www/assets/
           npx esbuild native-bridge.js --bundle --format=iife --outfile=www/native-bridge.js
 
       - name: Generate Android project
         run: npx cap add android
+
+      - name: Apply Modirino launcher icon
+        run: |
+          npm install --no-save sharp
+          node --input-type=module -e '
+          import sharp from "sharp";
+          import { mkdir } from "node:fs/promises";
+          const src = "assets/modirino-icon.svg";
+          await sharp(src).resize(192,192).png().toFile("www/icon-192.png");
+          await sharp(src).resize(512,512).png().toFile("www/icon-512.png");
+          const sizes = {mdpi:48,hdpi:72,xhdpi:96,xxhdpi:144,xxxhdpi:192};
+          for (const [density,size] of Object.entries(sizes)) {
+            const dir = `android/app/src/main/res/mipmap-${density}`;
+            await mkdir(dir,{recursive:true});
+            await sharp(src).resize(size,size).png().toFile(`${dir}/ic_launcher.png`);
+            await sharp(src).resize(size,size).png().toFile(`${dir}/ic_launcher_round.png`);
+          }
+          '
 
       - name: Configure Pushy MQTT background service
         run: |
