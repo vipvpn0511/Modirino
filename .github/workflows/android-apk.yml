@@ -2,7 +2,7 @@ name: Build Modirino APK
 
 on:
   push:
-    branches: [main, joyride-native-reliability]
+    branches: [main, joyride-native-reliability, pushy-mqtt-notifications]
     paths:
       - "index.html"
       - "manifest.webmanifest"
