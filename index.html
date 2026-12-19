@@ -429,6 +429,21 @@ html[data-theme="light"] .modirino-bottom-nav{background:rgba(247,251,255,.94);b
     }
     html[data-theme="light"] #subscriptionOrders>div{background:linear-gradient(145deg,#fff,#f2f7fd)!important;box-shadow:0 8px 22px #24466b0b}
     html[data-theme="light"] #subscriptionOrders img{background:#f4f8fc}
+
+/* Focus mode: selecting a conversation opens a clean, full-screen chat */
+#app.chat-mode{position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;max-width:none!important;margin:0!important;padding:0!important;overflow:hidden!important;z-index:100!important;background:#080e19!important}
+#app.chat-mode>.topbar,#app.chat-mode>.stats,#app.chat-mode>#adminPanel,#app.chat-mode>#modirinoBottomNav,#app.chat-mode>.foot{display:none!important}
+#app.chat-mode>.workspace{display:block!important;width:100%!important;height:100dvh!important;margin:0!important;padding:0!important;overflow:hidden!important}
+#app.chat-mode .workspace>.list{display:none!important}
+#app.chat-mode .workspace>.chat{display:flex!important;width:100%!important;height:100dvh!important;min-height:0!important;max-height:100dvh!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+#app.chat-mode .chathead{min-height:66px;padding:12px 16px!important;padding-top:max(12px,env(safe-area-inset-top))!important;background:rgba(11,22,39,.96)!important}
+#app.chat-mode .chathead>div{min-width:0;flex:1}
+#app.chat-mode #chatMeta{display:none!important}
+#app.chat-mode #archive,#app.chat-mode #contactProfileBtn,#app.chat-mode .history-tools{display:none!important}
+#app.chat-mode .messages{flex:1!important;min-height:0!important;max-height:none!important;overflow:auto!important;padding:16px!important}
+#app.chat-mode .composer{padding:12px 12px max(12px,env(safe-area-inset-bottom))!important;background:rgba(11,22,39,.97)!important}
+#app.chat-mode .chat-back{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:42px;min-height:42px}
+@media(min-width:761px){#app.chat-mode .chathead{padding-left:24px!important;padding-right:24px!important}#app.chat-mode .messages{padding:22px max(24px,calc((100vw - 980px)/2))!important}#app.chat-mode .composer{padding-left:max(20px,calc((100vw - 980px)/2))!important;padding-right:max(20px,calc((100vw - 980px)/2))!important}}
 </style>
 </head>
 <body>
@@ -469,7 +484,7 @@ async function registerPasskey(){var btn=el("passkeyBtn");if(!window.isSecureCon
 async function refresh(silent){try{var s=await call("/api/stats");var unreadNow=Number(s.stats.unread||0);el("unread").textContent=fa(unreadNow);el("count").textContent=fa(s.stats.conversations);el("total").textContent=fa(s.stats.messages);lastUnread=unreadNow;await loadList();el("status").textContent="● متصل"}catch(e){el("status").textContent="● قطع ارتباط";if(!silent)alert(e.message)}}
 async function loadList(){var q=el("search").value.trim();var d=await call("/api/conversations?archived="+(archived?"1":"0")+"&q="+encodeURIComponent(q)+"&unread="+(el("unreadFilter").checked?"1":"0")+"&source="+encodeURIComponent(el("sourceFilter").value));list=d.conversations||[];renderList()}
 function renderList(){var box=el("items");box.textContent="";if(!list.length){var empty=document.createElement("div");empty.className="empty";empty.textContent=archived?"بایگانی خالی است.":"هنوز پیامی دریافت نشده؛ به ربات پیام بده.";box.appendChild(empty);return}list.forEach(function(c){var b=document.createElement("button");b.className="conv"+(selected&&selected.id===c.id?" active":"");var name=document.createElement("b");name.textContent=c.title||c.peer_id;var small=document.createElement("small");small.textContent=(c.username?"@"+c.username+" · ":"")+"شناسه: "+c.peer_id;var top=document.createElement("span");top.appendChild(name);if(c.unread_count){var badge=document.createElement("span");badge.className="unread";badge.textContent=fa(c.unread_count)+" جدید";top.appendChild(badge)}b.append(top,small);b.onclick=function(){choose(c)};box.appendChild(b)})}
-async function choose(c){selected=c;var workspace=el("items").closest(".workspace");if(workspace&&window.matchMedia("(max-width:760px)").matches){workspace.classList.add("mobile-chat");window.scrollTo({top:0,behavior:"instant"});}renderList();el("chatTitle").textContent=c.title||c.peer_id;el("chatMeta").textContent=(c.username?"@"+c.username+" · ":"")+"شناسه تلگرام: "+c.peer_id+" · آخرین پیام: "+prettyDate(c.last_message_at);var profileBtn=el("contactProfileBtn");if(!profileBtn){profileBtn=document.createElement("button");profileBtn.id="contactProfileBtn";profileBtn.className="mini-btn";profileBtn.textContent="پرونده مخاطب";el("chatMeta").parentElement.appendChild(profileBtn)}profileBtn.onclick=function(){showContactProfile(selected)};el("reply").disabled=c.source!=="bot";el("send").disabled=c.source!=="bot";el("attachBtn").disabled=c.source!=="bot";el("archive").disabled=false;el("archive").textContent=archived?"بازگردانی":"بایگانی";await loadMessages();if(c.unread_count){await call("/api/conversations/read","POST",{conversation_id:c.id});c.unread_count=0;refresh(true)}}
+async function choose(c){selected=c;var workspace=el("items").closest(".workspace");if(workspace){workspace.classList.add("mobile-chat");el("app").classList.add("chat-mode");window.scrollTo({top:0,behavior:"instant"});}renderList();el("chatTitle").textContent=c.title||c.peer_id;el("chatMeta").textContent=(c.username?"@"+c.username+" · ":"")+"شناسه تلگرام: "+c.peer_id+" · آخرین پیام: "+prettyDate(c.last_message_at);var profileBtn=el("contactProfileBtn");if(!profileBtn){profileBtn=document.createElement("button");profileBtn.id="contactProfileBtn";profileBtn.className="mini-btn";profileBtn.textContent="پرونده مخاطب";el("chatMeta").parentElement.appendChild(profileBtn)}profileBtn.onclick=function(){showContactProfile(selected)};el("reply").disabled=c.source!=="bot";el("send").disabled=c.source!=="bot";el("attachBtn").disabled=c.source!=="bot";el("archive").disabled=false;el("archive").textContent=archived?"بازگردانی":"بایگانی";await loadMessages();if(c.unread_count){await call("/api/conversations/read","POST",{conversation_id:c.id});c.unread_count=0;refresh(true)}}
 function highlightKeywordText(container,body,keywords){
  var source=String(body||""),hits=(keywords||[]).map(function(x){return String(x||"")}).filter(Boolean).sort(function(a,b){return b.length-a.length});
  if(!hits.length){container.textContent=source;return}
@@ -697,7 +712,7 @@ renderList=function(){
    previewLine.append(p,time);b.textContent="";b.append(line,previewLine);
  });
 };
-el("historySearch").addEventListener("input",applyHistorySearch);el("cancelReply").addEventListener("click",clearReplyTarget);el("backToList").addEventListener("click",function(){var w=el("items").closest(".workspace");if(w)w.classList.remove("mobile-chat");window.scrollTo({top:0,behavior:"smooth"});});
+el("historySearch").addEventListener("input",applyHistorySearch);el("cancelReply").addEventListener("click",clearReplyTarget);el("backToList").addEventListener("click",function(){var w=el("items").closest(".workspace");if(w)w.classList.remove("mobile-chat");el("app").classList.remove("chat-mode");window.scrollTo({top:0,behavior:"smooth"});});
 el("loginBtn").addEventListener("click",login);
 el("key").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();login()}});
 window.addEventListener("modirino-push-received",function(){if(token&&!el("app").classList.contains("hidden"))refresh(true).catch(function(){})});
