@@ -109,7 +109,7 @@ export default {
       return telegramAdminCall(env, "setWebhook", {
         url: WEBHOOK_URL,
         secret_token: env.BOT_WEBHOOK_SECRET,
-        allowed_updates: ["message", "edited_message"]
+        allowed_updates: ["message", "edited_message", "callback_query"]
       }, respond);
     }
     if (url.pathname === "/api/admin/telegram/webhook-info" && request.method === "GET") {
@@ -124,6 +124,33 @@ export default {
       if (!constantTimeEqual(supplied, env.BOT_WEBHOOK_SECRET)) return respond({ ok: false, error: "unauthorized" }, 401);
       let update;
       try { update = await request.json(); } catch { return respond({ ok: false, error: "invalid_json" }, 400); }
+      const callback = update.callback_query;
+      if (callback?.id) {
+        const callbackData = String(callback.data || "");
+        const callbackChatId = callback.message?.chat?.id;
+        try {
+          await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery", {
+            method:"POST", headers:{"content-type":"application/json"},
+            body:JSON.stringify({callback_query_id:callback.id})
+          });
+          const replies = {
+            renewal: "برای تمدید اشتراک، لطفاً نام کاربری یا شناسه اشتراک و مدت تمدید موردنظرتان را همین‌جا ارسال کنید. درخواست شما در مدیرینو قابل پیگیری است.",
+            purchase: "برای خرید اشتراک، لطفاً مدت‌زمان و حجم یا پلن موردنظرتان را بنویسید تا راهنمایی‌تان کنیم."
+          };
+          const replyText = replies[callbackData];
+          if (callbackChatId && replyText) {
+            await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
+              method:"POST", headers:{"content-type":"application/json"},
+              body:JSON.stringify({chat_id:callbackChatId,text:replyText,reply_markup:{inline_keyboard:[
+                [{text:"🔄 تمدید اشتراک",callback_data:"renewal"},{text:"🛒 خرید اشتراک",callback_data:"purchase"}]
+              ]}})
+            });
+          }
+          return respond({ok:true,callback_handled:true});
+        } catch {
+          return respond({ok:false,error:"telegram_callback_failed"},502);
+        }
+      }
       const message = update.message || update.edited_message;
       if (!message?.chat?.id) return respond({ ok: true, ignored: true });
       const updateId = String(update.update_id || id());
@@ -133,6 +160,11 @@ export default {
       } catch { return respond({ok:false,error:"storage_failed"},500); }
       const peerId = String(message.chat.id);
       const conversationId = "bot:" + peerId;
+      let isFirstContact = false;
+      try {
+        const existing = await env.DB.prepare("SELECT id FROM conversations WHERE source='bot' AND peer_id=?").bind(peerId).first();
+        isFirstContact = !existing;
+      } catch { return respond({ok:false,error:"storage_failed"},500); }
       const sentAt = new Date((message.date || Math.floor(Date.now()/1000))*1000).toISOString();
       const media = message.photo?.at(-1) ? {type:"photo",file_id:message.photo.at(-1).file_id,file_name:null,mime_type:"image/jpeg",file_size:message.photo.at(-1).file_size||null} :
         message.document ? {type:"document",file_id:message.document.file_id,file_name:message.document.file_name||"فایل",mime_type:message.document.mime_type||"application/octet-stream",file_size:message.document.file_size||null} :
@@ -158,6 +190,17 @@ export default {
           if(saved) await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(saved.id,media.type,media.file_id,media.file_name,media.mime_type,media.file_size).run();
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
+        const command = String(message.text || "").trim().split(/\\s+/)[0].toLowerCase();
+        if (command === "/start" || command === "/menu" || isFirstContact) {
+          const welcome = "سلام "+(sender.first_name || "دوست عزیز")+" عزیز! 👋\\nبه خدمات ما خوش آمدید.\\n\\nبرای ادامه، یکی از گزینه‌های زیر را انتخاب کنید:";
+          await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
+            method:"POST", headers:{"content-type":"application/json"},
+            body:JSON.stringify({chat_id:peerId,text:welcome,reply_markup:{inline_keyboard:[
+              [{text:"🔄 تمدید اشتراک",callback_data:"renewal"}],
+              [{text:"🛒 خرید اشتراک",callback_data:"purchase"}]
+            ]}})
+          });
+        }
         try {
           const config=await env.DB.prepare("SELECT enabled FROM keyword_config WHERE id=1").first();
           let matched=[];
