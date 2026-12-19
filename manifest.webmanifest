@@ -1,12 +1,17 @@
 {
-  "name": "مدیرینو | مرکز مدیریت پیام‌ها",
+  "name": "مدیرینو | مرکز فرمان پیام‌ها",
   "short_name": "مدیرینو",
-  "description": "مدیریت یکپارچه پیام‌های تلگرام شخصی و ربات",
+  "description": "مرکز فرمان امن پیام‌های تلگرام، مدیریت گفتگوها و پایش پیام‌های مهم",
   "lang": "fa",
   "dir": "rtl",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0c0c",
-  "theme_color": "#10100e"
+  "background_color": "#07101f",
+  "theme_color": "#0b1c35",
+  "icons": [
+    { "src": "./assets/modirino-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
 }
