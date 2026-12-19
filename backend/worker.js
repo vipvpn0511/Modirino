@@ -166,7 +166,7 @@ export default {
             const active=await env.DB.prepare("SELECT id,keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
             matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
           }
-          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/"};
+          let pushPayload={title:"پیام جدید از "+title,body:String(body).slice(0,140),url:"https://vipvpn0511.github.io/Modirino/",tag:"modirino-"+externalId};
           if(matched.length) {
             const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
             const words=[...new Set(matched.map(x=>x.keyword))];
@@ -175,7 +175,7 @@ export default {
             if(saved) inserted=await env.DB.prepare("INSERT OR IGNORE INTO keyword_alerts(id,conversation_id,external_id,matched_keywords,category) VALUES(?,?,?,?,?)").bind(id(),conversationId,externalId,JSON.stringify(words),category).run();
             if(inserted.meta?.changes!==0) {
               const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
-              pushPayload={title:"🚨 "+(labels[category]||"هشدار کلمه کلیدی")+" · "+title,body:"کلمات: "+words.join("، ")+" | "+String(body).slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId)};
+              pushPayload={title:"🚨 "+(labels[category]||"هشدار کلمه کلیدی")+" · "+title,body:"کلمات: "+words.join("، ")+" | "+String(body).slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-"+externalId};
               await audit(env,{id:"system",label:"رادار کلمات"},"keyword.match",conversationId,{keywords:words,category,external_id:externalId});
             }
           }
@@ -211,6 +211,17 @@ export default {
       await env.DB.prepare("INSERT INTO fcm_devices(token,admin_id,platform,created_at,updated_at) VALUES(?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) ON CONFLICT(token) DO UPDATE SET admin_id=excluded.admin_id,platform=excluded.platform,updated_at=CURRENT_TIMESTAMP").bind(fcmToken,actor.id,platform).run();
       await audit(env,actor,"push.fcm.register",fcmToken.slice(0,24),{platform});
       return respond({ok:true,registered:true,delivery_ready:Boolean(env.FCM_SERVICE_ACCOUNT_JSON)});
+    }
+    if (url.pathname === "/api/push/poll" && request.method === "GET") {
+      const actor=await authenticate(request,env);
+      if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const after=String(url.searchParams.get("after")||"").slice(0,40);
+      const afterId=String(url.searchParams.get("afterId")||"").slice(0,80);
+      if(!after) return respond({ok:false,error:"cursor_required"},400);
+      const {results}=await env.DB.prepare(
+        "SELECT m.id,m.body,m.created_at,c.id AS conversation_id,c.title FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.direction='in' AND (m.created_at>? OR (m.created_at=? AND m.id>?)) ORDER BY m.created_at ASC,m.id ASC LIMIT 25"
+      ).bind(after,after,afterId).all();
+      return respond({ok:true,items:results||[]});
     }
     if (url.pathname === "/api/admin/push/status" && request.method === "GET") {
       const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
@@ -532,7 +543,7 @@ async function sendFcmToAll(env,payload) {
     try {
       const response=await fetch("https://fcm.googleapis.com/v1/projects/"+encodeURIComponent(service.project_id)+"/messages:send",{
         method:"POST",headers:{"authorization":"Bearer "+accessToken,"content-type":"application/json"},
-        body:JSON.stringify({message:{token:row.token,notification:{title:String(payload.title||"مدیرینو").slice(0,100),body:String(payload.body||"").slice(0,240)},data:{url:String(payload.url||"https://vipvpn0511.github.io/Modirino/")},android:{priority:"high",notification:{channel_id:"modirino_messages",sound:"default"}}}})
+        body:JSON.stringify({message:{token:row.token,notification:{title:String(payload.title||"مدیرینو").slice(0,100),body:String(payload.body||"").slice(0,240)},data:{url:String(payload.url||"https://vipvpn0511.github.io/Modirino/")},android:{priority:"high",notification:{channel_id:"modirino_messages",sound:"default",tag:String(payload.tag||"modirino-message")}}}})
       });
       if(response.ok) report.sent++;
       else {
