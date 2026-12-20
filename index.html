@@ -556,7 +556,41 @@ html[data-theme="light"] .settings-sheet{background:rgba(26,48,74,.28)!important
 }
 @media(min-width:761px){.app{padding-bottom:112px!important}}
 
-  </style>
+  
+/* Telegram-like mobile inbox and conversation polish */
+@media(max-width:760px){
+  .workspace.mobile-chat .chat{min-height:calc(100dvh - 8px)!important;height:calc(100dvh - 8px)!important;border-radius:0!important;border:0!important;background:#0b1725!important}
+  .workspace.mobile-chat .chathead{position:sticky;top:0;z-index:5;min-height:64px!important;padding:9px 12px!important;background:rgba(23,39,58,.97)!important;border-bottom:1px solid rgba(133,166,201,.16)!important;backdrop-filter:blur(18px)}
+  .workspace.mobile-chat .chathead b{font-size:15px!important}
+  .workspace.mobile-chat #chatMeta{font-size:10px!important;color:#91a9c2!important}
+  .workspace.mobile-chat .messages{flex:1;min-height:0!important;max-height:none!important;padding:16px 12px 22px!important;gap:8px!important;background-color:#0b1725!important;background-image:radial-gradient(#9bb4d01a .7px,transparent .7px)!important;background-size:18px 18px!important}
+  .workspace.mobile-chat .bubble{max-width:86%!important;padding:9px 12px!important;border:0!important;border-radius:16px 16px 16px 5px!important;background:#182d42!important;color:#eef6ff!important;box-shadow:0 2px 3px #0002!important;font-size:13px!important;line-height:1.75!important}
+  .workspace.mobile-chat .bubble.out{align-self:flex-end!important;border-radius:16px 16px 5px 16px!important;background:#174b72!important;color:#f2f9ff!important}
+  .workspace.mobile-chat .bubble time{color:#9db6cc!important;text-align:left!important;font-size:9px!important}
+  .workspace.mobile-chat .message-sender{color:#75c5ff!important}
+  .workspace.mobile-chat .composer{position:sticky;bottom:0;z-index:6;display:flex!important;flex-wrap:nowrap!important;align-items:flex-end!important;padding:9px 10px max(9px,env(safe-area-inset-bottom))!important;background:#101f30!important;border-top:1px solid #ffffff16!important}
+  .workspace.mobile-chat .composer .reply{order:0!important;flex:1 1 auto!important;min-width:0!important;min-height:44px!important;max-height:110px!important;border:1px solid #29435c!important;border-radius:22px!important;background:#172b40!important;color:#f1f7ff!important;padding:10px 15px!important}
+  .workspace.mobile-chat .composer .mini-btn{order:0!important;flex:0 0 42px!important;width:42px!important;height:42px!important;border-radius:50%!important;padding:0!important}
+  .workspace.mobile-chat .composer .btn{order:0!important;flex:0 0 44px!important;width:44px!important;height:44px!important;border-radius:50%!important;padding:0!important}
+  .workspace.mobile-chat .chat-back{min-width:38px!important;min-height:38px!important;border-radius:50%!important;background:#213b55!important;color:#e8f4ff!important}
+  .workspace.mobile-chat #contactProfileBtn{font-size:10px!important;padding:6px 9px!important}
+  .conv{padding:10px 9px!important;margin-bottom:2px!important;border-radius:13px!important;border-bottom:1px solid #ffffff0d!important}
+  .personline{display:flex!important;align-items:center!important;gap:11px!important;min-width:0!important}
+  .avatar{width:47px!important;height:47px!important;flex:0 0 47px!important;border-radius:50%!important;background:linear-gradient(145deg,#2479b8,#17416a)!important;color:#fff!important;font-size:18px!important;font-weight:800!important;display:grid!important;place-items:center!important}
+  .personcopy{display:flex!important;flex-direction:column!important;gap:3px!important;min-width:0!important;flex:1!important}
+  .personcopy b{font-size:13px!important;color:#edf6ff!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+  .personcopy small{font-size:10px!important;color:#8da7c0!important}
+  .previewline{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding-right:58px!important;margin-top:-10px!important}
+  .previewline small{font-size:10px!important;color:#9bb0c5!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:78%!important}
+  .previewline time{font-size:9px!important;color:#7893ad!important;white-space:nowrap!important}
+  .conv.active{background:#19334c!important;border-color:#2b5b80!important}
+  .unread{background:#1688d4!important;color:white!important;border-radius:20px!important;padding:2px 7px!important;font-size:9px!important}
+}
+@media(min-width:761px){
+  .bubble{border-radius:16px 16px 16px 5px!important}
+  .bubble.out{border-radius:16px 16px 5px 16px!important}
+}
+</style>
 </head>
 <body>
 <section class="login-wrap" id="login"><div class="login-card"><div class="brand"><div class="logo"><img src="./assets/modirino-icon.svg" alt="نشان مدیرینو"></div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">مرکز مدیریت پیام‌های تلگرام</div></div></div><h2 style="font-size:17px">ورود امن مدیر</h2><p class="muted" style="line-height:2">کلید مدیریتی Worker را وارد کن. کلید فقط تا زمان باز بودن همین صفحه در حافظه نگهداری می‌شود و در مرورگر ذخیره نخواهد شد.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="loginBtn" style="width:100%;margin-top:12px">ورود با رمز پنل</button><button id="loginThemeToggle" class="theme-toggle" type="button" style="width:100%;margin-top:9px">☀️ تغییر به حالت روشن</button><button id="passkeyLoginBtn" class="btn secondary" type="button" style="width:100%;margin-top:9px">ورود امن با کلید گوشی</button><button id="nativeBiometricLoginBtn" class="btn secondary hidden" type="button" style="width:100%;margin-top:9px">ورود با اثر انگشت اندروید</button><div class="err" id="loginErr"></div></div></section>
