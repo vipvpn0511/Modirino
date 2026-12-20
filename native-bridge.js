@@ -1,4 +1,5 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
+const SmsRadar = registerPlugin("SmsRadar");
 import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import { LocalNotifications } from "@capacitor/local-notifications";
@@ -127,6 +128,18 @@ window.ModirinoNative = {
     await ensureNotificationChannel();
     installPushyListeners();
     return true;
+  },
+  async requestSmsPermission() {
+    if (!native) throw new Error("دریافت SMS فقط در نسخه اندروید فعال است.");
+    return SmsRadar.requestSmsPermission();
+  },
+  async saveSmsDeviceToken(token) {
+    if (!native) return false;
+    return SmsRadar.saveDeviceToken({ token });
+  },
+  async saveSmsRadarKeywords(keywords) {
+    if (!native) return false;
+    return SmsRadar.saveRadarKeywords({ keywords });
   },
   async checkPushState() {
     if (!native) return { native: false, provider: "unavailable" };
