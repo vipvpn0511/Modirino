@@ -34,7 +34,8 @@ public class SmsRadarPlugin extends Plugin {
     JSObject result = new JSObject(); result.put("saved", true); call.resolve(result);
   }
   @PluginMethod public void saveRadarKeywords(PluginCall call) {
-    JSONArray keywords = call.getArray("keywords", new JSONArray());
+    JSONArray keywords = call.getData().optJSONArray("keywords");
+    if (keywords == null) keywords = new JSONArray();
     getContext().getSharedPreferences("modirino_sms", Context.MODE_PRIVATE)
       .edit().putString("keywords", keywords.toString()).apply();
     JSObject result = new JSObject(); result.put("saved", true);
