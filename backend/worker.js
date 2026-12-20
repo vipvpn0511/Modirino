@@ -745,7 +745,14 @@ async function sendPushyToAll(env,payload) {
       title:String(payload.title||"پیام جدید در مدیرینو").slice(0,100),
       body:String(payload.body||"").slice(0,240),
       conversation_id:String(payload.conversation_id||""),
-      url:String(payload.url||"https://vipvpn0511.github.io/Modirino/")
+      url:String(payload.url||"https://vipvpn0511.github.io/Modirino/"),
+      notification:{
+        alert:String(payload.body||"پیام جدید تلگرام").slice(0,240),
+        title:String(payload.title||"پیام جدید در مدیرینو").slice(0,100),
+        body:String(payload.body||"").slice(0,240),
+        badge:1,
+        sound:"default"
+      }
     },time_to_live:86400})
   });
   const result=await response.json().catch(()=>({}));
