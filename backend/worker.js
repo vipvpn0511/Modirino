@@ -406,6 +406,17 @@ export default {
       return respond({ok:true,order:await env.DB.prepare("SELECT * FROM subscription_orders WHERE id=?").bind(orderId).first()});
     }
 
+    if(url.pathname==="/api/customers" && request.method==="GET") {
+      if(!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const q=(url.searchParams.get("q")||"").trim().slice(0,100);
+      let sql="SELECT c.id,c.title,c.username,c.peer_id,c.last_message_at,p.phone,p.service_plan,p.amount,p.paid_amount,p.expires_at,p.status,p.tags,p.notes,p.updated_at FROM customer_profiles p JOIN conversations c ON c.id=p.conversation_id WHERE 1=1";
+      const args=[];
+      if(q){sql+=" AND (c.title LIKE ? OR c.username LIKE ? OR c.peer_id LIKE ? OR p.phone LIKE ? OR p.service_plan LIKE ?)";args.push("%"+q+"%","%"+q+"%","%"+q+"%","%"+q+"%","%"+q+"%");}
+      sql+=" ORDER BY CASE WHEN p.expires_at IS NULL THEN 2 WHEN date(p.expires_at)<date('now') THEN 0 ELSE 1 END, p.expires_at ASC, p.updated_at DESC LIMIT 200";
+      const {results}=await env.DB.prepare(sql).bind(...args).all();
+      return respond({ok:true,customers:results||[]});
+    }
     const customerMatch=url.pathname.match(/^\/api\/customers\/([^/]+)$/);
     if(customerMatch && (request.method==="GET" || request.method==="POST")) {
       if(!env.DB) return respond({ok:false,error:"database_not_configured"},503);
@@ -496,8 +507,8 @@ export default {
     if (url.pathname === "/api/stats" && request.method === "GET") {
       if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
       if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
-      const stats = await env.DB.prepare("SELECT COUNT(*) AS conversations, COALESCE(SUM(unread_count),0) AS unread, (SELECT COUNT(*) FROM messages) AS messages FROM conversations WHERE is_archived=0").first();
-      return respond({ok:true,stats:stats || {conversations:0,unread:0,messages:0}});
+      const stats = await env.DB.prepare("SELECT COUNT(*) AS conversations, COALESCE(SUM(unread_count),0) AS unread, (SELECT COUNT(*) FROM messages) AS messages, (SELECT COUNT(*) FROM subscription_orders WHERE status='pending_review') AS pending_orders, (SELECT COALESCE(SUM(amount_toman),0) FROM subscription_orders WHERE status='approved' AND strftime('%Y-%m',created_at)=strftime('%Y-%m','now')) AS revenue_month, (SELECT COUNT(*) FROM customer_profiles WHERE status='active' AND expires_at IS NOT NULL AND date(expires_at)<=date('now','+7 days')) AS expiring_soon, (SELECT COUNT(*) FROM customer_profiles) AS customer_count FROM conversations WHERE is_archived=0").first();
+      return respond({ok:true,stats:stats || {conversations:0,unread:0,messages:0,pending_orders:0,revenue_month:0,expiring_soon:0,customer_count:0}});
     }
     if (url.pathname === "/api/conversations/read" && request.method === "POST") {
       if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
