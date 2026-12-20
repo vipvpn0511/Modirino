@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { BiometricAuth } from "@aparajita/capacitor-biometric-auth";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
+import { LocalNotifications } from "@capacitor/local-notifications";
 
 const native = Capacitor.isNativePlatform();
 let pushyRegistrationPromise = null;
@@ -60,7 +61,10 @@ window.ModirinoNative = {
   async requestNotificationPermission() {
     if (!native) throw new Error("اعلان مستقل فقط در نسخه اندروید فعال است.");
     if (!window.Pushy) throw new Error("ماژول اعلان Pushy در این نسخه نصب نشده است.");
-    return true;
+    let permission = await LocalNotifications.checkPermissions();
+    if (permission.display !== "granted") permission = await LocalNotifications.requestPermissions();
+    if (permission.display !== "granted") throw new Error("اجازه نمایش اعلان در تنظیمات اندروید داده نشد.");
+    return permission;
   },
   async registerPushy() {
     if (!native) throw new Error("اعلان مستقل فقط در نسخه اندروید فعال است.");
