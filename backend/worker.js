@@ -337,7 +337,7 @@ export default {
       await env.DB.prepare("UPDATE sms_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE token_hash=?").bind(tokenHash).run();
       if(inserted.meta?.changes) {
         const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
-        await sendPushToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+words.join("، ")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId});
+        await sendPushyToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+words.join("، ")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId},device.admin_id);
         await audit(env,{id:"system",label:"رادار پیامک"},"sms.keyword.match",smsId,{sender,keywords:words,category});
       }
       return respond({ok:true,matched:true,stored:Boolean(inserted.meta?.changes),keywords:words});
@@ -777,10 +777,12 @@ async function sendFcmToAll(env,payload) {
   }
   return report;
 }
-async function sendPushyToAll(env,payload) {
+async function sendPushyToAll(env,payload,adminId=null) {
   if(!env.PUSHY_SECRET_API_KEY) return {configured:false,attempted:0,sent:0,failed:0};
-  const {results}=await env.DB.prepare("SELECT token FROM pushy_devices LIMIT 500").all();
-  const tokens=(results||[]).map(row=>row.token).filter(Boolean);
+  const query=adminId
+    ? await env.DB.prepare("SELECT token FROM pushy_devices WHERE admin_id=? LIMIT 50").bind(adminId).all()
+    : await env.DB.prepare("SELECT token FROM pushy_devices LIMIT 500").all();
+  const tokens=(query.results||[]).map(row=>row.token).filter(Boolean);
   const report={configured:true,attempted:tokens.length,sent:0,failed:0};
   if(!tokens.length) return report;
   const response=await fetch("https://api.pushy.me/push?api_key="+encodeURIComponent(env.PUSHY_SECRET_API_KEY),{
