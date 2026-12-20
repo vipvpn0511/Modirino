@@ -740,8 +740,7 @@ async function setupSmsRadar(){
  var radar=await call("/api/keyword-rules");
  var words=(radar.rules||[]).filter(function(x){return x.enabled}).map(function(x){return x.keyword});
  await bridge.saveSmsRadarKeywords(words);
- var device=await call("/api/sms/device/register","POST",{device_label:"گوشی مدیر"});
- await bridge.saveSmsDeviceToken(device.device_token);
+ var deviceToken=await bridge.getSmsDeviceToken();if(!deviceToken){var device=await call("/api/sms/device/register","POST",{device_label:"گوشی مدیر"});deviceToken=device.device_token;await bridge.saveSmsDeviceToken(deviceToken);}
  return true;
 }
 async function login(){token=el("key").value.trim();if(!token){el("loginErr").textContent="کلید را وارد کن.";return}el("loginBtn").disabled=true;try{await openDashboard();if(window.ModirinoNative&&window.ModirinoNative.isNative){await window.ModirinoNative.saveSession(token);await updateNativeControls();try{await ensureNativePushRegistration(false);el("loginErr").textContent="ورود موفق؛ اعلان پیام‌ها روی این دستگاه فعال شد."}catch(pushError){el("loginErr").textContent="ورود موفق شد، اما اعلان فعال نشد: "+pushError.message+"؛ دکمه فعال‌سازی اعلان اندروید را بزن."}try{await setupSmsRadar();el("loginErr").textContent="ورود موفق؛ رادار پیامک هم فعال شد."}catch(smsError){el("loginErr").textContent="رادار پیامک فعال نشد: "+smsError.message}}}catch(e){token="";el("loginErr").textContent=e.message}finally{el("loginBtn").disabled=false}}
