@@ -13,7 +13,21 @@ function installPushyListeners() {
   if (!window.Pushy) throw new Error("ماژول اعلان Pushy در این نسخه نصب نشده است.");
   if (!pushyListenersReady) {
     window.Pushy.setNotificationListener(data => {
-      window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: data || {} }));
+      const payload = data || {};
+      if (document.visibilityState === "visible") {
+        const title = String(payload.title || "پیام جدید در مدیرینو").slice(0, 100);
+        const body = String(payload.body || payload.message || "پیام متنی جدید دریافت شد.").slice(0, 220);
+        const conversationId = String(payload.conversation_id || "");
+        const notificationId = Math.max(1, Math.abs(Array.from(title + body + Date.now()).reduce((a, c) => ((a << 5) - a + c.charCodeAt(0)) | 0, 0)));
+        LocalNotifications.schedule({ notifications: [{
+          id: notificationId,
+          title,
+          body,
+          schedule: { at: new Date(Date.now() + 300) },
+          extra: { conversation_id: conversationId, url: String(payload.url || "") }
+        }] }).catch(() => {});
+      }
+      window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: payload }));
     });
     window.Pushy.setNotificationClickListener(data => {
       window.dispatchEvent(new CustomEvent("modirino-push-open", { detail: { data: data || {} } }));
