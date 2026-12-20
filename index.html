@@ -677,7 +677,7 @@ el("notifyBtn").onclick=async function(){
   }catch(e){alert("فعال‌سازی اعلان ناموفق بود: "+e.message);btn.textContent="تلاش دوباره برای اعلان"}
   finally{btn.disabled=false}
 };
-function notifyNewMessage(count){if("Notification" in window&&Notification.permission==="granted"&&"serviceWorker" in navigator){navigator.serviceWorker.ready.then(function(reg){return reg.showNotification("پیام جدید در مدیرینو",{body:fa(count)+" پیام خوانده‌نشده جدید دریافت شد.",tag:"modirino-new-message",icon:"./icon-192.png",badge:"./icon-192.png",renotify:true})}).catch(function(){})}}
+function notifyNewMessage(conversation){if(window.ModirinoNative&&window.ModirinoNative.isNative)return;if(!("Notification" in window)||Notification.permission!=="granted"||!("serviceWorker" in navigator))return;var who=conversation.title||conversation.username||"مخاطب تلگرام";var message=String(conversation.last_message_text||conversation.last_message_body||conversation.last_message||"پیام متنی جدید دریافت شد").trim().slice(0,180);var stamp=conversation.last_message_at||Date.now();navigator.serviceWorker.ready.then(function(reg){return reg.showNotification("پیام جدید از "+who,{body:message||"پیام متنی جدید دریافت شد.",tag:"modirino-message-"+conversation.id+"-"+stamp,icon:"./assets/modirino-icon.svg",badge:"./assets/modirino-icon.svg",renotify:true,data:{url:"./?conversation="+encodeURIComponent(conversation.id)}})}).catch(function(){})}
 el("sourceFilter").onchange=loadList;el("unreadFilter").onchange=loadList;el("clearFilters").onclick=function(){el("search").value="";el("sourceFilter").value="";el("unreadFilter").checked=false;loadList()};
 el("attachBtn").onclick=function(){el("mediaFile").click()};
 el("mediaFile").onchange=async function(){var file=el("mediaFile").files[0];if(!file||!selected)return;if(file.size>20*1024*1024){alert("حداکثر حجم فایل ۲۰ مگابایت است.");el("mediaFile").value="";return}var form=new FormData();form.append("conversation_id",selected.id);form.append("file",file);el("attachBtn").disabled=true;try{var res=await fetch(API+"/api/messages/send-media",{method:"POST",headers:{"Authorization":"Bearer "+token},body:form});var out=await res.json();if(!res.ok||!out.ok)throw Error(out.description||out.error||"ارسال فایل ناموفق بود");await loadMessages();await refresh(true);alert("فایل با موفقیت ارسال شد.")}catch(e){alert(e.message)}finally{el("attachBtn").disabled=false;el("mediaFile").value=""}};
@@ -798,7 +798,7 @@ refresh=async function(silent){
  await originalRefresh(silent);
  var after={};list.forEach(function(c){after[c.id]=Number(c.unread_count||0)});
  var incoming=list.filter(function(c){return after[c.id]>(before[c.id]||0)}).sort(function(a,b){return new Date(b.last_message_at||0)-new Date(a.last_message_at||0)});
- if(incoming.length){showIncomingBubble(incoming[0]);if(unreadBaselineReady)alertIncomingMessage()}
+ if(incoming.length){showIncomingBubble(incoming[0]);if(unreadBaselineReady){alertIncomingMessage();notifyNewMessage(incoming[0])}}
  knownUnread=after;unreadBaselineReady=true;
 };
 var originalRenderList=renderList;
