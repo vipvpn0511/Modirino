@@ -33,6 +33,10 @@ public class SmsRadarPlugin extends Plugin {
       .edit().putString("device_token", token).apply();
     JSObject result = new JSObject(); result.put("saved", true); call.resolve(result);
   }
+  @PluginMethod public void getDeviceToken(PluginCall call) {
+    String token = getContext().getSharedPreferences("modirino_sms", Context.MODE_PRIVATE).getString("device_token", "");
+    JSObject result = new JSObject(); result.put("token", token); call.resolve(result);
+  }
   @PluginMethod public void saveRadarKeywords(PluginCall call) {
     JSONArray keywords = call.getData().optJSONArray("keywords");
     if (keywords == null) keywords = new JSONArray();
