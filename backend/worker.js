@@ -832,7 +832,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_subscription_orders_status ON subscription_orders(status,created_at DESC)").run();
 
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_expiry ON customer_profiles(expires_at)").run();
-    const defaults=[["تمدید","renewal","high"],["فیلترشکن","renewal","high"],["vpn","renewal","high"],["خرید","purchase","normal"],["قیمت","price","normal"],["اشتراک","renewal","high"],["اتصال","support","normal"],["قطعی","outage","high"],["حجم","support","normal"],["سرور","support","normal"],["خرید اکانت","purchase","high"]];
+    const defaults=[["تمدید","renewal","high"],["فیلترشکن","renewal","high"],["vpn","renewal","high"],["saronet","support","high"],["tunnelino","support","high"],["خرید","purchase","normal"],["قیمت","price","normal"],["اشتراک","renewal","high"],["اتصال","support","normal"],["قطعی","outage","high"],["حجم","support","normal"],["سرور","support","normal"],["خرید اکانت","purchase","high"]];
     for(const [keyword,category,priority] of defaults) await env.DB.prepare("INSERT OR IGNORE INTO keyword_rules(id,keyword,category,priority,enabled) VALUES(?,?,?,?,1)").bind("kw-"+keyword.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g,"-")+"-"+category,keyword,category,priority).run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)").run();
   })();
