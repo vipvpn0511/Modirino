@@ -444,7 +444,116 @@ html[data-theme="light"] .modirino-bottom-nav{background:rgba(247,251,255,.94);b
 #app.chat-mode .composer{padding:12px 12px max(12px,env(safe-area-inset-bottom))!important;background:rgba(11,22,39,.97)!important}
 #app.chat-mode .chat-back{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:42px;min-height:42px}
 @media(min-width:761px){#app.chat-mode .chathead{padding-left:24px!important;padding-right:24px!important}#app.chat-mode .messages{padding:22px max(24px,calc((100vw - 980px)/2))!important}#app.chat-mode .composer{padding-left:max(20px,calc((100vw - 980px)/2))!important;padding-right:max(20px,calc((100vw - 980px)/2))!important}}
-</style>
+
+/* Unified visual system — Modirino */
+:root{
+ --bg:#081321;--panel:rgba(17,34,57,.88);--panel2:rgba(24,45,72,.82);
+ --line:rgba(151,190,232,.16);--muted:#9eb2cc;--white:#edf5ff;
+ --accent:#45a7ff;--gold:#8bcaff;--surface:rgba(17,34,57,.88);
+ --surface-soft:rgba(29,51,79,.66);--green:#45d6a0;
+}
+html{scroll-behavior:smooth}
+body{font-family:Vazirmatn,system-ui,sans-serif;letter-spacing:0;background:
+ radial-gradient(ellipse at 82% -8%,rgba(44,139,230,.16),transparent 34%),
+ radial-gradient(ellipse at 4% 28%,rgba(33,91,157,.12),transparent 30%),
+ linear-gradient(155deg,#07111f 0%,#0a192b 52%,#081321 100%);color:var(--white)}
+.app{max-width:1440px!important;padding:18px clamp(12px,2.4vw,30px) 104px!important}
+.topbar{min-height:68px;padding:12px 16px!important;border:1px solid var(--line)!important;
+ border-radius:20px!important;background:rgba(13,28,48,.82)!important;
+ box-shadow:0 12px 34px #0002,inset 0 1px #ffffff0a!important}
+.brand{gap:12px}.brand h1{font-size:19px;font-weight:800;letter-spacing:-.4px}
+.logo{width:44px;height:44px;border-radius:15px!important}
+.status{border-radius:999px;padding:7px 11px;font-weight:600}
+.stats{gap:12px!important;margin:14px 0 16px!important}
+.stat{min-height:92px!important;padding:15px 17px!important;border-radius:18px!important;
+ background:linear-gradient(145deg,rgba(23,45,72,.92),rgba(12,27,47,.9))!important;
+ border:1px solid var(--line)!important;box-shadow:0 10px 28px #0002!important}
+.stat:before{width:28px;height:3px;margin-bottom:8px}
+.stat b{font-size:24px!important;color:#8bcaff!important}
+.stat span{font-size:11px;color:var(--muted)}
+.workspace{gap:14px!important;grid-template-columns:minmax(290px, .82fr) minmax(0,1.65fr)!important}
+.panel{border-radius:21px!important;background:rgba(13,27,47,.88)!important;
+ border:1px solid var(--line)!important;box-shadow:0 14px 36px #0002!important;overflow:hidden}
+.list{padding:15px!important;min-height:66vh}
+.list>h3,.card h3{font-size:15px!important;font-weight:800!important;margin:2px 2px 13px!important}
+.tabs{gap:7px!important;margin:0 0 12px!important}
+.tabs button{min-height:40px;border-radius:12px!important;font-weight:700}
+.searchbox{height:46px;border-radius:13px!important;padding:11px 14px!important}
+.filterrow{gap:8px;margin:10px 0 12px}
+.filterrow select{min-height:40px;border-radius:12px!important}
+.items{max-height:calc(66vh - 155px);padding:2px}
+.conv{min-height:70px;padding:12px!important;margin:0 0 8px!important;border-radius:15px!important;
+ background:rgba(21,41,66,.58)!important;border:1px solid rgba(151,190,232,.10)!important}
+.conv.active,.conv:hover{background:rgba(35,104,168,.22)!important;border-color:rgba(88,174,244,.42)!important}
+.avatar{width:43px!important;height:43px!important;border-radius:14px!important}
+.personcopy b{font-size:12px;font-weight:800}.personcopy small,.previewline small{font-size:10px;line-height:1.8}
+.previewline{margin-top:7px!important;gap:8px}
+.previewline time{font-size:9px!important;color:#91a9c5!important}
+.unread{background:#167ed5!important;color:#fff!important;padding:3px 8px!important}
+.chat{min-height:66vh}
+.chathead{min-height:66px;padding:14px 17px!important;background:rgba(19,39,64,.72)!important}
+.chathead b{font-size:14px;font-weight:800}
+.messages{padding:20px!important;gap:11px!important;background:linear-gradient(180deg,rgba(5,15,28,.16),transparent)}
+.bubble{max-width:min(78%,650px)!important;padding:11px 14px!important;border-radius:17px!important;
+ font-size:13px!important;line-height:1.95!important;background:rgba(22,70,68,.72)!important;
+ border:1px solid rgba(72,203,166,.2)!important}
+.bubble.out{background:rgba(22,70,116,.76)!important;border-color:rgba(83,166,245,.25)!important}
+.bubble time{font-size:9px!important;color:#a8bdd4!important}
+.composer{gap:9px!important;padding:13px!important;background:rgba(12,27,46,.92)!important}
+.reply{min-height:48px;border-radius:13px!important;padding:12px 14px!important}
+.btn,.action,.login-card button{min-height:42px;border-radius:13px!important;font-weight:800!important}
+.btn:not(.secondary),.action,.login-card button{background:linear-gradient(135deg,#35aaff,#0874dc)!important}
+.btn.secondary,.mini-btn,.theme-toggle{border-radius:12px!important}
+.mini-btn{min-height:36px;padding:8px 11px!important}
+input,textarea,select{font-family:inherit}
+button{transition:background .16s ease,border-color .16s ease,transform .16s ease,filter .16s ease}
+button:active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #6dbdff;outline-offset:2px}
+.empty{padding:25px 14px;border:1px dashed var(--line);border-radius:15px;background:var(--surface-soft)}
+.settings-sheet{background:rgba(2,9,18,.66)!important}
+.settings-card{border-radius:22px!important;padding:20px!important}
+.settings-head{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.customer-field input,.customer-field select,.customer-field textarea{border-radius:11px}
+.modirino-bottom-nav{height:66px!important;border-radius:20px!important;background:rgba(8,21,38,.94)!important;
+ border-color:rgba(151,190,232,.22)!important;box-shadow:0 14px 42px #0006,inset 0 1px #ffffff12!important}
+.modirino-bottom-nav button{font-weight:600}
+.modirino-bottom-nav button.active{background:rgba(34,116,190,.25)!important;color:#9bd5ff!important}
+#newMessageOrb{border:1px solid #80c7ff66!important;box-shadow:0 16px 42px #0007!important;backdrop-filter:blur(18px)}
+#subscriptionOrders>div{border-radius:17px!important}
+.foot{color:#7f96b3}
+html[data-theme="light"] body{background:radial-gradient(ellipse at 82% 0%,#c9e6ff99,transparent 36%),linear-gradient(155deg,#f4f8fd,#e8f0f9)!important}
+html[data-theme="light"] .topbar{background:rgba(255,255,255,.88)!important;border-color:#d6e3f0!important}
+html[data-theme="light"] .stat{background:linear-gradient(145deg,#fff,#f3f8fd)!important;border-color:#d6e3f0!important}
+html[data-theme="light"] .panel{background:rgba(255,255,255,.92)!important;border-color:#d6e3f0!important}
+html[data-theme="light"] .conv{background:#f7faff!important;border-color:#e0eaf4!important}
+html[data-theme="light"] .conv.active,html[data-theme="light"] .conv:hover{background:#e5f2ff!important;border-color:#a9cfee!important}
+html[data-theme="light"] .chathead,html[data-theme="light"] .composer{background:rgba(246,250,255,.96)!important}
+html[data-theme="light"] .bubble{background:#e5f5ef!important;color:#183b32!important;border-color:#c5e7d9!important}
+html[data-theme="light"] .bubble.out{background:#e4f1ff!important;color:#16385f!important;border-color:#c4ddf5!important}
+html[data-theme="light"] .modirino-bottom-nav{background:rgba(250,253,255,.96)!important;border-color:#d2e0ed!important}
+html[data-theme="light"] .settings-card{background:#fff!important;border-color:#d6e3f0!important}
+html[data-theme="light"] .settings-sheet{background:rgba(26,48,74,.28)!important}
+@media(max-width:760px){
+ .app{padding:10px 10px 98px!important}
+ .topbar{min-height:60px;padding:10px 12px!important;border-radius:16px!important}
+ .brand h1{font-size:17px}.logo{width:40px;height:40px}
+ .stats{gap:7px!important;margin:10px 0 12px!important}
+ .stat{min-height:76px!important;padding:10px 9px!important;border-radius:14px!important}
+ .stat b{font-size:20px!important}.stat span{font-size:9px}
+ .workspace{display:flex!important;flex-direction:column;gap:10px!important}
+ .list{min-height:0;padding:11px!important}.items{max-height:300px;overflow:auto}
+ .chat{min-height:56vh}.messages{min-height:38vh;max-height:48vh;padding:13px!important}
+ .chathead{min-height:60px;padding:11px 13px!important}
+ .composer{padding:9px!important;gap:7px!important}
+ .composer .reply{flex:1 1 100%;order:2}.composer .btn{flex:1;order:3}
+ .composer .mini-btn{order:1}.bubble{max-width:92%!important}
+ .settings-grid{grid-template-columns:1fr}
+ .modirino-bottom-nav{height:62px!important;bottom:max(8px,env(safe-area-inset-bottom))!important}
+}
+@media(min-width:761px){.app{padding-bottom:112px!important}}
+
+  </style>
 </head>
 <body>
 <section class="login-wrap" id="login"><div class="login-card"><div class="brand"><div class="logo"><img src="./assets/modirino-icon.svg" alt="نشان مدیرینو"></div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">مرکز مدیریت پیام‌های تلگرام</div></div></div><h2 style="font-size:17px">ورود امن مدیر</h2><p class="muted" style="line-height:2">کلید مدیریتی Worker را وارد کن. کلید فقط تا زمان باز بودن همین صفحه در حافظه نگهداری می‌شود و در مرورگر ذخیره نخواهد شد.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="loginBtn" style="width:100%;margin-top:12px">ورود با رمز پنل</button><button id="loginThemeToggle" class="theme-toggle" type="button" style="width:100%;margin-top:9px">☀️ تغییر به حالت روشن</button><button id="passkeyLoginBtn" class="btn secondary" type="button" style="width:100%;margin-top:9px">ورود امن با کلید گوشی</button><button id="nativeBiometricLoginBtn" class="btn secondary hidden" type="button" style="width:100%;margin-top:9px">ورود با اثر انگشت اندروید</button><div class="err" id="loginErr"></div></div></section>
