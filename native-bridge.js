@@ -133,6 +133,11 @@ window.ModirinoNative = {
     if (!native) throw new Error("دریافت SMS فقط در نسخه اندروید فعال است.");
     return SmsRadar.requestSmsPermission();
   },
+  async getSmsDeviceToken() {
+    if (!native) return "";
+    const result = await SmsRadar.getDeviceToken();
+    return result && result.token ? result.token : "";
+  },
   async saveSmsDeviceToken(token) {
     if (!native) return false;
     return SmsRadar.saveDeviceToken({ token });
