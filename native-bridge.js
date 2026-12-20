@@ -6,6 +6,26 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 const native = Capacitor.isNativePlatform();
 let pushyRegistrationPromise = null;
 let pushyListenersReady = false;
+let notificationChannelPromise = null;
+
+function ensureNotificationChannel() {
+  if (!native) return Promise.resolve();
+  if (!notificationChannelPromise) {
+    notificationChannelPromise = LocalNotifications.createChannel({
+      id: "modirino_messages_v2",
+      name: "پیام‌های تلگرام",
+      description: "اعلان پیام‌های جدید مدیرینو",
+      importance: 5,
+      visibility: 1,
+      sound: "default",
+      vibration: true,
+      vibrationPattern: [0, 250, 100, 250],
+      lights: true,
+      lightColor: "#168cff"
+    }).catch(() => {});
+  }
+  return notificationChannelPromise;
+}
 
 
 function installPushyListeners() {
@@ -19,13 +39,14 @@ function installPushyListeners() {
         const body = String(payload.body || payload.message || "پیام متنی جدید دریافت شد.").slice(0, 220);
         const conversationId = String(payload.conversation_id || "");
         const notificationId = Math.max(1, Math.abs(Array.from(title + body + Date.now()).reduce((a, c) => ((a << 5) - a + c.charCodeAt(0)) | 0, 0)));
-        LocalNotifications.schedule({ notifications: [{
+        ensureNotificationChannel().then(() => LocalNotifications.schedule({ notifications: [{
           id: notificationId,
           title,
           body,
+          channelId: "modirino_messages_v2",
           schedule: { at: new Date(Date.now() + 300) },
           extra: { conversation_id: conversationId, url: String(payload.url || "") }
-        }] }).catch(() => {});
+        }] })).catch(() => {});
       }
       window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: payload }));
     });
@@ -75,6 +96,7 @@ window.ModirinoNative = {
   async requestNotificationPermission() {
     if (!native) throw new Error("اعلان مستقل فقط در نسخه اندروید فعال است.");
     if (!window.Pushy) throw new Error("ماژول اعلان Pushy در این نسخه نصب نشده است.");
+    await ensureNotificationChannel();
     let permission = await LocalNotifications.checkPermissions();
     if (permission.display !== "granted") permission = await LocalNotifications.requestPermissions();
     if (permission.display !== "granted") throw new Error("اجازه نمایش اعلان در تنظیمات اندروید داده نشد.");
@@ -102,6 +124,7 @@ window.ModirinoNative = {
   },
   async initializePushy() {
     if (!native) return false;
+    await ensureNotificationChannel();
     installPushyListeners();
     return true;
   },
