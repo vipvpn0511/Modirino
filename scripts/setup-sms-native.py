@@ -130,8 +130,8 @@ if "SmsRadarPlugin.class" not in activity:
     activity = activity.replace("public class MainActivity extends BridgeActivity {",
         "public class MainActivity extends BridgeActivity {\n"
         "  @Override public void onCreate(Bundle savedInstanceState) {\n"
-        "    super.onCreate(savedInstanceState);\n"
         "    registerPlugin(SmsRadarPlugin.class);\n"
+        "    super.onCreate(savedInstanceState);\n"
         "  }")
     main.write_text(activity)
 
