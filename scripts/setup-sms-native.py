@@ -83,6 +83,7 @@ public class SmsRadarReceiver extends BroadcastReceiver {
       if (sms.getTimestampMillis() > 0) received = sms.getTimestampMillis();
     }
     final String message = body.toString(), from = sender.toString();
+    final long receivedAt = received;
     if (message.isEmpty() || from.isEmpty()) return;
     String normalized = norm(message);
     boolean matched = false;
@@ -106,7 +107,7 @@ public class SmsRadarReceiver extends BroadcastReceiver {
         payload.put("sender", from); payload.put("body", message);
         payload.put("received_at", new java.text.SimpleDateFormat(
           "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", java.util.Locale.US
-        ).format(new java.util.Date(received)));
+        ).format(new java.util.Date(receivedAt)));
         byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
         try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
         Log.i("ModirinoSmsRadar", "SMS radar response " + connection.getResponseCode());
