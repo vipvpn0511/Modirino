@@ -302,6 +302,52 @@ export default {
       await audit(env,actor,"push.pushy.register",deviceToken.slice(0,20),{});
       return respond({ok:true,registered:true,delivery_ready:Boolean(env.PUSHY_SECRET_API_KEY)});
     }
+
+    if (url.pathname === "/api/sms/device/register" && request.method === "POST") {
+      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const data=await safeJson(request);
+      const deviceLabel=String(data?.device_label||"android").slice(0,40);
+      const deviceToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+      await env.DB.prepare("INSERT INTO sms_devices(token_hash,admin_id,device_label,active,created_at) VALUES(?,?,?,1,CURRENT_TIMESTAMP)").bind(await sha256(deviceToken),actor.id,deviceLabel).run();
+      await audit(env,actor,"sms.device.register",deviceLabel,{});
+      return respond({ok:true,device_token:deviceToken});
+    }
+    if (url.pathname === "/api/sms/ingest" && request.method === "POST") {
+      const deviceToken=String(request.headers.get("X-Modirino-SMS-Token")||"");
+      if(deviceToken.length!==64) return respond({ok:false,error:"invalid_device_token"},401);
+      const tokenHash=await sha256(deviceToken);
+      const device=await env.DB.prepare("SELECT admin_id FROM sms_devices WHERE token_hash=? AND active=1").bind(tokenHash).first();
+      if(!device) return respond({ok:false,error:"unauthorized_device"},401);
+      const data=await safeJson(request);
+      const sender=String(data?.sender||"").trim().slice(0,80);
+      const body=String(data?.body||"").trim().slice(0,3000);
+      const receivedAt=String(data?.received_at||"").slice(0,40);
+      if(!sender||!body||!receivedAt) return respond({ok:false,error:"invalid_sms"},400);
+      const config=await env.DB.prepare("SELECT enabled FROM keyword_config WHERE id=1").first();
+      if(!config?.enabled) return respond({ok:true,matched:false,reason:"radar_disabled"});
+      const normalized=normalizeKeyword(body);
+      const active=await env.DB.prepare("SELECT keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
+      const matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
+      if(!matched.length) return respond({ok:true,matched:false});
+      const words=[...new Set(matched.map(x=>x.keyword))];
+      const category=matched.sort((a,b)=>({high:3,normal:2,low:1}[b.priority]||2)-({high:3,normal:2,low:1}[a.priority]||2))[0].category;
+      const fingerprint=await sha256(sender+"|"+body+"|"+receivedAt);
+      const smsId=id();
+      const inserted=await env.DB.prepare("INSERT OR IGNORE INTO sms_messages(id,fingerprint,sender,body,matched_keywords,category,received_at) VALUES(?,?,?,?,?,?,?)").bind(smsId,fingerprint,sender,body,JSON.stringify(words),category,receivedAt).run();
+      await env.DB.prepare("UPDATE sms_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE token_hash=?").bind(tokenHash).run();
+      if(inserted.meta?.changes) {
+        const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
+        await sendPushToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+words.join("، ")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId});
+        await audit(env,{id:"system",label:"رادار پیامک"},"sms.keyword.match",smsId,{sender,keywords:words,category});
+      }
+      return respond({ok:true,matched:true,stored:Boolean(inserted.meta?.changes),keywords:words});
+    }
+    if (url.pathname === "/api/sms/messages" && request.method === "GET") {
+      if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const {results}=await env.DB.prepare("SELECT id,sender,body,matched_keywords,category,received_at,created_at FROM sms_messages ORDER BY received_at DESC LIMIT 200").all();
+      return respond({ok:true,messages:results||[]});
+    }
+
     if (url.pathname === "/api/push/poll" && request.method === "GET") {
       const actor=await authenticate(request,env);
       if(!actor) return respond({ok:false,error:"unauthorized"},401);
@@ -818,6 +864,9 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS fcm_devices (token TEXT PRIMARY KEY,admin_id TEXT NOT NULL,platform TEXT NOT NULL DEFAULT 'android',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushy_devices (token TEXT PRIMARY KEY,admin_id TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS sms_devices (token_hash TEXT PRIMARY KEY,admin_id TEXT NOT NULL,device_label TEXT NOT NULL DEFAULT 'android',active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,last_seen_at TEXT)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS sms_messages (id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL UNIQUE,sender TEXT NOT NULL,body TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,received_at TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sms_received ON sms_messages(received_at DESC)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (credential_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,public_key TEXT NOT NULL,counter INTEGER NOT NULL DEFAULT 0,transports TEXT,device_type TEXT,backed_up INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id,active)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY,challenge TEXT NOT NULL,purpose TEXT NOT NULL,user_id TEXT NOT NULL,expires_at TEXT NOT NULL)").run();
