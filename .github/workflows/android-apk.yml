@@ -107,6 +107,7 @@ jobs:
             "android.permission.POST_NOTIFICATIONS",
             "android.permission.ACCESS_NETWORK_STATE",
             "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.RECEIVE_SMS",
             "android.permission.SCHEDULE_EXACT_ALARM",
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"
@@ -135,6 +136,9 @@ jobs:
             xml = xml.replace("</application>", '<service android:name="me.pushy.sdk.services.PushySocketService" android:exported="false" android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />\n    </application>')
           manifest.write_text(xml)
           PY
+      - name: Configure SMS keyword radar
+        run: python3 scripts/setup-sms-native.py
+
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:
