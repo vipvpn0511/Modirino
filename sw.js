@@ -1,4 +1,4 @@
-const CACHE = "modirino-shell-v6";
+const CACHE = "modirino-shell-v7";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./assets/modirino-icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)));
@@ -15,9 +15,10 @@ self.addEventListener("push", event => {
     body: data.body || "پیام جدید دریافت شد.",
     icon: "./assets/modirino-icon.svg",
     badge: "./assets/modirino-icon.svg",
-    tag: "modirino-incoming-message",
+    tag: "modirino-incoming-" + (data.conversation_id || "message") + "-" + (data.timestamp || Date.now()),
     renotify: true,
-    data: { url: data.url || "./" }
+    silent: false,
+    data: { url: data.url || "./", conversation_id: data.conversation_id || "" }
   }));
 });
 self.addEventListener("notificationclick", event => {
