@@ -734,6 +734,18 @@ html[data-theme="light"] .empty{background:#f6f9fd!important;color:#60748a!impor
 <button type="button" data-nav="radar"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="m12 12 5-5"/></svg><span>رادار</span></button>
 <button type="button" data-nav="customers"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.2 2.5-5 6-5s6 1.8 6 5M16 5.5a3 3 0 0 1 0 5.8M18 15c2 .7 3 2.2 3 4"/></svg><span>مشتریان</span></button>
 <button type="button" data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7-.8-1.4.4-2-2.6-1.5-1.5 1.4h-1.7L9.3 5 6.7 6.5l.4 2-1 1.4-2 .6v3l2 .7.8 1.4-.4 2 2.6 1.5 1.5-1.4h1.7l1.5 1.4 2.6-1.5-.4-2 1-1.4z"/></svg><span>تنظیمات</span></button><button type="button" data-nav="ai"><svg viewBox="0 0 24 24"><path d="M12 3 14 9l6 3-6 2-2 7-2-7-6-2 6-3z"/><path d="m19 3 .7 2.3L22 6l-2.3.7L19 9l-.7-2.3L16 6l2.3-.7z"/></svg><span>هوش مصنوعی</span></button></nav><div class="foot">مدیرینو PRO · اتصال به Cloudflare Worker و Telegram Bot API</div></main>
+<div class="ai-sheet" id="aiSheet" role="dialog" aria-modal="true" aria-label="دستیار هوشمند مدیرینو">
+ <section class="ai-panel">
+  <header class="ai-head"><div><h2>✦ دستیار هوشمند مدیرینو</h2><div class="ai-sub">مبتنی بر Cloudflare Workers AI · فارسی</div></div><button class="btn secondary" id="aiClose" type="button">بستن</button></header>
+  <div class="ai-modes" id="aiModes">
+   <button type="button" data-mode="chat" class="active">گفتگو</button><button type="button" data-mode="classify">تحلیل پیام</button><button type="button" data-mode="reply">پیشنهاد پاسخ</button><button type="button" data-mode="summary">گزارش مدیریتی</button>
+  </div>
+  <div class="ai-log" id="aiLog" aria-live="polite"><div class="ai-msg bot">سلام! من دستیار هوشمند مدیرینو هستم. می‌توانم پیام‌ها را تحلیل کنم، پاسخ پیشنهاد بدهم یا متن و گزارش‌ها را بررسی کنم. چه کاری انجام بدهم؟</div></div>
+  <textarea class="ai-input" id="aiInput" placeholder="پیام یا درخواستت را اینجا بنویس…"></textarea>
+  <div class="ai-actions"><button class="btn" id="aiSend" type="button">ارسال به دستیار</button><button class="btn secondary" id="aiClear" type="button">پاک‌کردن گفتگو</button></div>
+  <div class="ai-note">هوش مصنوعی فقط پیشنهاد می‌دهد؛ هیچ پیام یا عملیات مدیریتی را خودکار ارسال یا اجرا نمی‌کند. متن ارسالی برای پردازش به Cloudflare فرستاده می‌شود؛ اطلاعات حساس مشتری را وارد نکن.</div>
+ </section>
+</div>
 <script src="./native-bridge.js"></script>
 <script>
 (function(){
@@ -1057,18 +1069,7 @@ function showSmsInbox(){
  }).catch(function(err){listBox.textContent="خطا در دریافت پیامک‌ها: "+err.message});
 }
 
-<div class="ai-sheet" id="aiSheet" role="dialog" aria-modal="true" aria-label="دستیار هوشمند مدیرینو">
- <section class="ai-panel">
-  <header class="ai-head"><div><h2>✦ دستیار هوشمند مدیرینو</h2><div class="ai-sub">مبتنی بر Cloudflare Workers AI · فارسی</div></div><button class="btn secondary" id="aiClose" type="button">بستن</button></header>
-  <div class="ai-modes" id="aiModes">
-   <button type="button" data-mode="chat" class="active">گفتگو</button><button type="button" data-mode="classify">تحلیل پیام</button><button type="button" data-mode="reply">پیشنهاد پاسخ</button><button type="button" data-mode="summary">گزارش مدیریتی</button>
-  </div>
-  <div class="ai-log" id="aiLog" aria-live="polite"><div class="ai-msg bot">سلام! من دستیار هوشمند مدیرینو هستم. می‌توانم پیام‌ها را تحلیل کنم، پاسخ پیشنهاد بدهم یا متن و گزارش‌ها را بررسی کنم. چه کاری انجام بدهم؟</div></div>
-  <textarea class="ai-input" id="aiInput" placeholder="پیام یا درخواستت را اینجا بنویس…"></textarea>
-  <div class="ai-actions"><button class="btn" id="aiSend" type="button">ارسال به دستیار</button><button class="btn secondary" id="aiClear" type="button">پاک‌کردن گفتگو</button></div>
-  <div class="ai-note">هوش مصنوعی فقط پیشنهاد می‌دهد؛ هیچ پیام یا عملیات مدیریتی را خودکار ارسال یا اجرا نمی‌کند. متن ارسالی برای پردازش به Cloudflare فرستاده می‌شود؛ اطلاعات حساس مشتری را وارد نکن.</div>
- </section>
-</div>
+
 
 
 var aiMode="chat",aiHistory=[],aiBusy=false;
