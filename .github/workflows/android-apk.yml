@@ -139,6 +139,13 @@ jobs:
           # Native Pushy receiver: Pushy Android sends data to this receiver even if
           # the WebView is stopped. Build the actual Android system notification here.
           receiver = base / "PushReceiver.java"
+          icon_dir = Path("android/app/src/main/res/drawable")
+          icon_dir.mkdir(parents=True, exist_ok=True)
+          (icon_dir / "ic_modirino_notification.xml").write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:pathData="M12,2 L21,7 L21,17 L12,22 L3,17 L3,7 Z"/>
+            <path android:fillColor="@android:color/transparent" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:pathData="M12,6 L17,9 L17,15 L12,18 L7,15 L7,9 Z"/>
+            <path android:fillColor="#FFFFFFFF" android:pathData="M12,10 L14,12 L12,14 L10,12 Z"/>
+          </vector>""")
           receiver.write_text(f"""package {package};
           import android.app.*;
           import android.content.*;
@@ -170,7 +177,7 @@ jobs:
               PendingIntent tap = PendingIntent.getActivity(context, request, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               NotificationCompat.Builder notification = new NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setSmallIcon(R.drawable.ic_modirino_notification)
                 .setColor(Color.rgb(22, 140, 255))
                 .setColorized(false)
                 .setContentTitle(title)
@@ -209,7 +216,7 @@ jobs:
           if 'android:name=".PushReceiver"' not in xml:
             xml = xml.replace("</application>", '<receiver android:name=".PushReceiver" android:enabled="true" android:exported="false"><intent-filter><action android:name="pushy.me" /></intent-filter></receiver>\\n    </application>')
           if 'me.pushy.sdk.notification.icon' not in xml:
-            xml = xml.replace("</application>", '<meta-data android:name="me.pushy.sdk.notification.icon" android:resource="@android:drawable/ic_dialog_email" />\\n    </application>')
+            xml = xml.replace("</application>", '<meta-data android:name="me.pushy.sdk.notification.icon" android:resource="@drawable/ic_modirino_notification" />\\n    </application>')
           manifest.write_text(xml)
           PY
       - name: Configure SMS keyword radar
