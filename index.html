@@ -977,7 +977,7 @@ function installKeywordRadar(){
  trigger.onclick=function(){sheet.classList.add("open");loadRules()};
  sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.classList.remove("open")});
  async function loadRules(){listBox.textContent="در حال دریافت تنظیمات...";try{var d=await call("/api/keyword-rules");toggle.checked=!!d.enabled;listBox.textContent="";(d.rules||[]).forEach(function(r){var row=document.createElement("div");row.className="radar-rule";var info=document.createElement("div");var name=document.createElement("b");name.textContent=r.keyword;var meta=document.createElement("small");meta.textContent=({renewal:"تمدید",purchase:"خرید",support:"پشتیبانی",outage:"قطعی",price:"قیمت",other:"سایر"}[r.category]||r.category)+" · "+({high:"مهم",normal:"عادی",low:"کم‌اهمیت"}[r.priority]||"عادی");info.append(name,meta);var del=document.createElement("button");del.className="mini-btn";del.textContent="حذف";del.onclick=async function(){if(!confirm("این کلمه حذف شود؟"))return;try{await call("/api/keyword-rules/"+encodeURIComponent(r.id),"DELETE");await loadRules()}catch(e){alert(e.message)}};row.append(info,del);listBox.appendChild(row)});if(!(d.rules||[]).length)listBox.textContent="هنوز کلمه‌ای ثبت نشده است.";if(window.ModirinoNative&&window.ModirinoNative.isNative)window.ModirinoNative.saveSmsRadarKeywords((d.rules||[]).filter(function(x){return x.enabled}).map(function(x){return x.keyword})).catch(function(){})}catch(e){listBox.textContent="خطا: "+e.message}}
- toggle.onchange=async function(){toggle.disabled=true;try{await call("/api/keyword-rules/config","POST",{enabled:toggle.checked})}catch(e){toggle.checked=!toggle.checked;alert(e.message)}finally{toggle.disabled=false}};
+ toggle.onchange=async function(){toggle.disabled=true;try{await call("/api/keyword-rules/config","POST",{enabled:toggle.checked});await loadRules()}catch(e){toggle.checked=!toggle.checked;alert(e.message)}finally{toggle.disabled=false}};
  form.onsubmit=async function(e){e.preventDefault();add.disabled=true;try{await call("/api/keyword-rules","POST",{keyword:keyword.value,category:category.value,priority:priority.value});keyword.value="";await loadRules()}catch(e){alert(e.message)}finally{add.disabled=false}};
 }
 
@@ -1050,10 +1050,12 @@ function showSmsInbox(){
  var sheet=document.createElement("div");sheet.id="smsInboxSheet";sheet.className="settings-sheet open";
  var card=document.createElement("section");card.className="settings-card";
  var head=document.createElement("div");head.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px";
- var title=document.createElement("h3");title.textContent="پیامک‌های رادار";
+ var title=document.createElement("h3");title.textContent="مرکز پیامک هوشمند";
+ var actions=document.createElement("div");actions.style.cssText="display:flex;gap:7px;align-items:center";
+ if(window.ModirinoNative&&window.ModirinoNative.isNative){var activate=document.createElement("button");activate.className="mini-btn";activate.textContent="فعال‌سازی دریافت";activate.onclick=async function(){activate.disabled=true;try{await setupSmsRadar();activate.textContent="دریافت پیامک فعال است";alert("مجوز و رادار پیامک روی این گوشی فعال شد.")}catch(e){alert("فعال‌سازی ناموفق: "+e.message)}finally{activate.disabled=false}};actions.append(activate)}
  var close=document.createElement("button");close.className="mini-btn";close.textContent="بستن";close.onclick=function(){sheet.remove()};
- head.append(title,close);card.append(head);
- var info=document.createElement("p");info.textContent="فقط پیامک‌هایی که با کلمات فعال رادار تطبیق داشته‌اند ذخیره می‌شوند.";card.append(info);
+ actions.append(close);head.append(title,actions);card.append(head);
+ var info=document.createElement("p");info.textContent="فقط پیامک‌های دریافتی دارای کلمات فعال رادار از گوشی ارسال و در اینجا ذخیره می‌شوند. برای هر پیام می‌توانی تحلیل یا پاسخ پیشنهادی هوش مصنوعی بگیری.";card.append(info);
  var listBox=document.createElement("div");listBox.style.cssText="display:grid;gap:10px;max-height:65vh;overflow:auto";listBox.textContent="در حال دریافت پیامک‌ها…";card.append(listBox);
  sheet.append(card);sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.remove()});document.body.append(sheet);
  call("/api/sms/messages").then(function(data){
@@ -1063,12 +1065,14 @@ function showSmsInbox(){
    var sender=document.createElement("b");sender.textContent=m.sender+" · "+prettyDate(m.received_at);
    var body=document.createElement("p");body.style.cssText="white-space:pre-wrap;line-height:1.9;margin:8px 0";body.textContent=m.body;
    var tags=document.createElement("small");tags.style.color="var(--accent)";try{tags.textContent="رادار: "+JSON.parse(m.matched_keywords).join("، ")}catch(_){tags.textContent="هشدار رادار"}
-   item.append(sender,body,tags);listBox.append(item);
+   var tools=document.createElement("div");tools.style.cssText="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px";
+   var result=document.createElement("div");result.style.cssText="display:none;white-space:pre-wrap;line-height:1.9;margin-top:10px;padding:10px;border-radius:10px;background:var(--surface);border:1px solid var(--line)";
+   [["تحلیل هوشمند","classify"],["پیشنهاد پاسخ","reply"]].forEach(function(pair){var b=document.createElement("button");b.className="mini-btn";b.textContent=pair[0];b.onclick=async function(){b.disabled=true;result.style.display="block";result.textContent="هوش مصنوعی در حال بررسی پیام است…";try{var out=await call("/api/ai/assistant","POST",{mode:pair[1],text:"شماره فرستنده: "+m.sender+"\nمتن پیامک مشتری:\n"+m.body});result.textContent=out.answer||"پاسخی دریافت نشد."}catch(e){result.textContent="خطا: "+e.message}finally{b.disabled=false}};tools.append(b)});
+   item.append(sender,body,tags,tools,result);listBox.append(item);
   });
   if(!data.messages||!data.messages.length)listBox.textContent="هنوز پیامک واجد شرایطی دریافت نشده است.";
  }).catch(function(err){listBox.textContent="خطا در دریافت پیامک‌ها: "+err.message});
 }
-
 
 
 
