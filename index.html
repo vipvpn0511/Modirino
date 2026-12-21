@@ -719,6 +719,24 @@ html[data-theme="light"] .empty{background:#f6f9fd!important;color:#60748a!impor
 .ai-actions{display:flex;gap:8px;align-items:center}.ai-actions .btn{flex:1}.ai-note{font-size:11px;color:var(--muted,#9ba9bd);line-height:1.7}
 #modirinoBottomNav [data-nav="ai"] svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:761px){.ai-sheet{align-items:center}.ai-panel{max-height:82dvh}}
+
+/* Cute incoming-message popup */
+.modirino-cute-toast{position:fixed;z-index:1200;left:18px;bottom:calc(94px + env(safe-area-inset-bottom));width:min(430px,calc(100vw - 28px));display:flex;align-items:flex-start;gap:7px;padding:9px 10px 9px 9px;border:1px solid rgba(133,197,255,.48);border-radius:22px;background:linear-gradient(135deg,rgba(28,92,153,.97),rgba(12,35,68,.97));box-shadow:0 18px 55px rgba(0,17,48,.48),inset 0 1px rgba(255,255,255,.2);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);animation:cute-toast-in .38s cubic-bezier(.2,.85,.25,1.15);direction:rtl}
+.cute-toast-main{flex:1;min-width:0;display:flex;align-items:center;gap:11px;text-align:right;border:0;background:transparent;color:#fff;padding:3px;cursor:pointer;font:inherit}
+.cute-toast-icon{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(145deg,#fff3fa,#d8edff);color:#1674c6;box-shadow:inset 0 1px #fff,0 5px 16px #001c4433}
+.cute-toast-icon svg{width:37px;height:34px;overflow:visible}
+.cute-toast-copy{min-width:0;flex:1;display:grid;gap:2px}
+.cute-toast-eyebrow{font-size:10px;font-weight:800;color:#bce5ff}
+.cute-toast-copy b{font-size:13px;line-height:1.6;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cute-toast-preview{font-size:11px;line-height:1.6;color:#e3f2ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cute-toast-count{min-width:25px;height:25px;padding:0 6px;display:grid;place-items:center;border-radius:30px;background:#ffb8d1;color:#71304d;font-size:11px;font-weight:900}
+.cute-toast-close{width:25px;height:25px;flex:0 0 25px;border:0;border-radius:50%;background:#ffffff20;color:#fff;font-size:19px;line-height:1;cursor:pointer}
+.modirino-cute-toast.toast-leaving{animation:cute-toast-out .24s ease-in forwards}
+@keyframes cute-toast-in{from{opacity:0;transform:translateY(22px) scale(.92)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes cute-toast-out{to{opacity:0;transform:translateY(14px) scale(.96)}}
+@media(max-width:760px){.modirino-cute-toast{left:10px;bottom:calc(78px + env(safe-area-inset-bottom));width:calc(100vw - 20px);border-radius:20px}.cute-toast-icon{width:44px;height:44px;flex-basis:44px}}
+@media(prefers-reduced-motion:reduce){.modirino-cute-toast,.modirino-cute-toast.toast-leaving{animation:none}}
+html[data-theme="light"] .modirino-cute-toast{background:linear-gradient(135deg,rgba(33,126,207,.98),rgba(20,68,124,.98));}
 </style>
 </head>
 <body>
@@ -882,16 +900,22 @@ var savedTheme="dark";try{savedTheme=localStorage.getItem("modirino-theme")||"da
 /* New-message bubble + clearer conversation identity + isolated settings */
 function prettyDate(v){if(!v)return "—";var d=new Date(v);if(isNaN(d.getTime()))return "—";return d.toLocaleDateString("fa-IR")+" · "+d.toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"})}
 function showIncomingBubble(conversation){
- var old=el("newMessageOrb");if(old)old.remove();
- var b=document.createElement("button");b.id="newMessageOrb";b.className="new-message-orb";
- var envelope=document.createElement("span");envelope.className="incoming-envelope";envelope.setAttribute("aria-hidden","true");envelope.innerHTML='<svg viewBox="0 0 48 36" role="presentation"><rect x="2" y="3" width="44" height="30" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M4 7l20 15L44 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
- var label=document.createElement("span");label.style.display="grid";label.style.textAlign="right";
+ var old=el("modirinoCuteToast");if(old)old.remove();
+ var wrap=document.createElement("aside");wrap.id="modirinoCuteToast";wrap.className="modirino-cute-toast";wrap.setAttribute("role","status");wrap.setAttribute("aria-live","polite");
+ var main=document.createElement("button");main.type="button";main.className="cute-toast-main";
+ var icon=document.createElement("span");icon.className="cute-toast-icon";icon.setAttribute("aria-hidden","true");icon.innerHTML='<svg viewBox="0 0 48 42"><path d="M7 12.5 24 25 41 12.5v19A4.5 4.5 0 0 1 36.5 36h-25A4.5 4.5 0 0 1 7 31.5z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="m7 13 3-5h28l3 5M7 13l17 13 17-13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M36 5c0-3 4-4 5-1 1-3 5-2 5 1 0 3-5 6-5 6s-5-3-5-6" fill="#ff9fc4" stroke="#fff" stroke-width="1"/></svg>';
+ var copy=document.createElement("span");copy.className="cute-toast-copy";
+ var eyebrow=document.createElement("small");eyebrow.className="cute-toast-eyebrow";eyebrow.textContent="یه پیام تازه رسید ✨";
  var who=document.createElement("b");who.textContent=conversation.title||conversation.username||conversation.peer_id||"مخاطب جدید";
- var preview=document.createElement("small");preview.textContent=String(conversation.last_message_text||"پیام جدید دریافت شد").slice(0,72);preview.style.opacity=".88";
- label.append(who,preview);
- var count=document.createElement("span");count.className="orb-count";count.textContent=fa(conversation.unread_count||1);
- b.append(envelope,label,count);b.onclick=async function(){b.remove();await choose(conversation);if(window.matchMedia("(max-width:760px)").matches)el("messages").scrollIntoView({behavior:"smooth",block:"start"})};
- document.body.appendChild(b);
+ var preview=document.createElement("span");preview.className="cute-toast-preview";preview.textContent=String(conversation.last_message_text||conversation.last_message_body||"برای دیدن پیام لمس کن").slice(0,86);
+ copy.append(eyebrow,who,preview);
+ var count=document.createElement("span");count.className="cute-toast-count";count.textContent=fa(conversation.unread_count||1);
+ var close=document.createElement("button");close.type="button";close.className="cute-toast-close";close.setAttribute("aria-label","بستن اعلان");close.textContent="×";
+ main.append(icon,copy,count);main.onclick=async function(){wrap.remove();await choose(conversation);if(window.matchMedia("(max-width:760px)").matches)el("messages").scrollIntoView({behavior:"smooth",block:"start"})};
+ close.onclick=function(e){e.stopPropagation();wrap.remove()};
+ wrap.append(main,close);document.body.appendChild(wrap);
+ var timeout=setTimeout(function(){if(wrap.isConnected){wrap.classList.add("toast-leaving");setTimeout(function(){wrap.remove()},260)}},8500);
+ wrap.addEventListener("mouseenter",function(){clearTimeout(timeout)},{once:true});
 }
 function showContactProfile(c){
  var old=el("contactProfileSheet");if(old)old.remove();
