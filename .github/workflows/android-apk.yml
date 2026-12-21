@@ -135,6 +135,82 @@ jobs:
           else:
             xml = xml.replace("</application>", '<service android:name="me.pushy.sdk.services.PushySocketService" android:exported="false" android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />\n    </application>')
           manifest.write_text(xml)
+
+          # Native Pushy receiver: Pushy Android sends data to this receiver even if
+          # the WebView is stopped. Build the actual Android system notification here.
+          receiver = base / "PushReceiver.java"
+          receiver.write_text(f"""package {package};
+          import android.app.*;
+          import android.content.*;
+          import android.graphics.Color;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import androidx.core.app.NotificationCompat;
+          import androidx.core.app.NotificationManagerCompat;
+          import java.util.Locale;
+
+          public class PushReceiver extends BroadcastReceiver {{
+            private static final String CHANNEL = "modirino_command_center";
+            @Override public void onReceive(Context context, Intent intent) {{
+              if (intent == null || !"pushy.me".equals(intent.getAction())) return;
+              Bundle data = intent.getExtras();
+              if (data == null) return;
+              String title = value(data, "title", "مرکز فرماندهی مدیرینو");
+              String body = value(data, "body", value(data, "message", "پیام جدید دریافت شد."));
+              String conversationId = value(data, "conversation_id", "");
+              createChannel(context);
+              Intent open = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
+              if (open == null) return;
+              open.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+              if (!conversationId.isEmpty()) open.putExtra("modirino_conversation_id", conversationId);
+              String url = value(data, "url", "");
+              if (!url.isEmpty()) open.putExtra("modirino_notification_url", url);
+              int request = Math.abs((conversationId + title).hashCode());
+              PendingIntent tap = PendingIntent.getActivity(context, request, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+              NotificationCompat.Builder notification = new NotificationCompat.Builder(context, CHANNEL)
+                .setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setColor(Color.rgb(22, 140, 255))
+                .setColorized(false)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(tap)
+                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(false)
+                .setShowWhen(true)
+                .setWhen(System.currentTimeMillis());
+              NotificationManagerCompat.from(context).notify("modirino-message", request, notification.build());
+            }}
+            private static String value(Bundle data, String key, String fallback) {{
+              Object value = data.get(key);
+              return value == null ? fallback : String.valueOf(value);
+            }}
+            private static void createChannel(Context context) {{
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
+                NotificationManager manager = context.getSystemService(NotificationManager.class);
+                if (manager != null && manager.getNotificationChannel(CHANNEL) == null) {{
+                  NotificationChannel channel = new NotificationChannel(CHANNEL,
+                    "مدیرینو · مرکز فرماندهی", NotificationManager.IMPORTANCE_HIGH);
+                  channel.setDescription("اعلان فوری پیام‌های مشتریان حتی در زمان بسته بودن برنامه");
+                  channel.enableVibration(true);
+                  channel.setLightColor(Color.rgb(22, 140, 255));
+                  channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+                  manager.createNotificationChannel(channel);
+                }}
+              }}
+            }}
+          }}
+          """)
+          if 'android:name=".PushReceiver"' not in xml:
+            xml = xml.replace("</application>", '<receiver android:name=".PushReceiver" android:enabled="true" android:exported="false"><intent-filter><action android:name="pushy.me" /></intent-filter></receiver>\\n    </application>')
+          if 'me.pushy.sdk.notification.icon' not in xml:
+            xml = xml.replace("</application>", '<meta-data android:name="me.pushy.sdk.notification.icon" android:resource="@android:drawable/ic_dialog_email" />\\n    </application>')
+          manifest.write_text(xml)
           PY
       - name: Configure SMS keyword radar
         run: python3 scripts/setup-sms-native.py
