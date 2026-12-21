@@ -35,20 +35,8 @@ function installPushyListeners() {
   if (!pushyListenersReady) {
     window.Pushy.setNotificationListener(data => {
       const payload = data || {};
-      if (document.visibilityState === "visible") {
-        const title = String(payload.title || "پیام جدید در مدیرینو").slice(0, 100);
-        const body = String(payload.body || payload.message || "پیام متنی جدید دریافت شد.").slice(0, 220);
-        const conversationId = String(payload.conversation_id || "");
-        const notificationId = Math.max(1, Math.abs(Array.from(title + body + Date.now()).reduce((a, c) => ((a << 5) - a + c.charCodeAt(0)) | 0, 0)));
-        ensureNotificationChannel().then(() => LocalNotifications.schedule({ notifications: [{
-          id: notificationId,
-          title,
-          body,
-          channelId: "modirino_messages_v2",
-          schedule: { at: new Date(Date.now() + 300) },
-          extra: { conversation_id: conversationId, url: String(payload.url || "") }
-        }] })).catch(() => {});
-      }
+      // The native PushReceiver owns system notifications in foreground and background.
+      // Avoid scheduling a second local notification for the same Pushy delivery.
       window.dispatchEvent(new CustomEvent("modirino-push-received", { detail: payload }));
     });
     window.Pushy.setNotificationClickListener(data => {
