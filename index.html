@@ -706,6 +706,19 @@ html[data-theme="light"] .empty{background:#f6f9fd!important;color:#60748a!impor
 }
 @media(min-width:761px){#app.chat-mode .chathead{padding-left:22px!important;padding-right:22px!important}}
 
+
+/* Modirino AI assistant */
+.ai-sheet{position:fixed;inset:0;z-index:500;background:rgba(3,8,18,.72);backdrop-filter:blur(10px);display:none;align-items:flex-end;justify-content:center;padding:12px}
+.ai-sheet.open{display:flex}
+.ai-panel{width:min(720px,100%);max-height:min(88dvh,820px);background:var(--panel, #101b2c);border:1px solid var(--line,rgba(255,255,255,.12));border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 80px #0008}
+.ai-head{display:flex;align-items:center;justify-content:space-between;gap:12px}.ai-head h2{margin:0;font-size:19px}.ai-sub{font-size:12px;color:var(--muted,#9ba9bd)}
+.ai-modes{display:flex;gap:7px;flex-wrap:wrap}.ai-modes button{border:1px solid var(--line, #334);background:transparent;color:inherit;border-radius:20px;padding:8px 11px;font:inherit;font-size:12px}.ai-modes button.active{background:var(--accent, #2878df);color:white;border-color:transparent}
+.ai-log{min-height:180px;max-height:42dvh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px}
+.ai-msg{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;border-radius:15px;padding:11px 13px;max-width:95%;font-size:13px}.ai-msg.user{align-self:flex-end;background:var(--accent,#2878df);color:white}.ai-msg.bot{align-self:flex-start;background:rgba(130,150,180,.13);border:1px solid var(--line,rgba(255,255,255,.1))}
+.ai-input{width:100%;min-height:78px;max-height:160px;resize:vertical;border-radius:14px;border:1px solid var(--line, #334);background:var(--input,rgba(255,255,255,.06));color:inherit;padding:12px;font:inherit;box-sizing:border-box}
+.ai-actions{display:flex;gap:8px;align-items:center}.ai-actions .btn{flex:1}.ai-note{font-size:11px;color:var(--muted,#9ba9bd);line-height:1.7}
+#modirinoBottomNav [data-nav="ai"] svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media(min-width:761px){.ai-sheet{align-items:center}.ai-panel{max-height:82dvh}}
 </style>
 </head>
 <body>
@@ -720,7 +733,7 @@ html[data-theme="light"] .empty{background:#f6f9fd!important;color:#60748a!impor
 <button type="button" class="active" data-nav="messages"><svg viewBox="0 0 24 24"><path d="M4 5h16v12H8l-4 3z"/><path d="M8 9h8M8 13h5"/></svg><span>پیام‌ها</span></button>
 <button type="button" data-nav="radar"><svg viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="m12 12 5-5"/></svg><span>رادار</span></button>
 <button type="button" data-nav="customers"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.2 2.5-5 6-5s6 1.8 6 5M16 5.5a3 3 0 0 1 0 5.8M18 15c2 .7 3 2.2 3 4"/></svg><span>مشتریان</span></button>
-<button type="button" data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7-.8-1.4.4-2-2.6-1.5-1.5 1.4h-1.7L9.3 5 6.7 6.5l.4 2-1 1.4-2 .6v3l2 .7.8 1.4-.4 2 2.6 1.5 1.5-1.4h1.7l1.5 1.4 2.6-1.5-.4-2 1-1.4z"/></svg><span>تنظیمات</span></button></nav><div class="foot">مدیرینو PRO · اتصال به Cloudflare Worker و Telegram Bot API</div></main>
+<button type="button" data-nav="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5v-3l-2-.7-.8-1.4.4-2-2.6-1.5-1.5 1.4h-1.7L9.3 5 6.7 6.5l.4 2-1 1.4-2 .6v3l2 .7.8 1.4-.4 2 2.6 1.5 1.5-1.4h1.7l1.5 1.4 2.6-1.5-.4-2 1-1.4z"/></svg><span>تنظیمات</span></button><button type="button" data-nav="ai"><svg viewBox="0 0 24 24"><path d="M12 3 14 9l6 3-6 2-2 7-2-7-6-2 6-3z"/><path d="m19 3 .7 2.3L22 6l-2.3.7L19 9l-.7-2.3L16 6l2.3-.7z"/></svg><span>هوش مصنوعی</span></button></nav><div class="foot">مدیرینو PRO · اتصال به Cloudflare Worker و Telegram Bot API</div></main>
 <script src="./native-bridge.js"></script>
 <script>
 (function(){
@@ -1043,9 +1056,46 @@ function showSmsInbox(){
   if(!data.messages||!data.messages.length)listBox.textContent="هنوز پیامک واجد شرایطی دریافت نشده است.";
  }).catch(function(err){listBox.textContent="خطا در دریافت پیامک‌ها: "+err.message});
 }
+
+<div class="ai-sheet" id="aiSheet" role="dialog" aria-modal="true" aria-label="دستیار هوشمند مدیرینو">
+ <section class="ai-panel">
+  <header class="ai-head"><div><h2>✦ دستیار هوشمند مدیرینو</h2><div class="ai-sub">مبتنی بر Cloudflare Workers AI · فارسی</div></div><button class="btn secondary" id="aiClose" type="button">بستن</button></header>
+  <div class="ai-modes" id="aiModes">
+   <button type="button" data-mode="chat" class="active">گفتگو</button><button type="button" data-mode="classify">تحلیل پیام</button><button type="button" data-mode="reply">پیشنهاد پاسخ</button><button type="button" data-mode="summary">گزارش مدیریتی</button>
+  </div>
+  <div class="ai-log" id="aiLog" aria-live="polite"><div class="ai-msg bot">سلام! من دستیار هوشمند مدیرینو هستم. می‌توانم پیام‌ها را تحلیل کنم، پاسخ پیشنهاد بدهم یا متن و گزارش‌ها را بررسی کنم. چه کاری انجام بدهم؟</div></div>
+  <textarea class="ai-input" id="aiInput" placeholder="پیام یا درخواستت را اینجا بنویس…"></textarea>
+  <div class="ai-actions"><button class="btn" id="aiSend" type="button">ارسال به دستیار</button><button class="btn secondary" id="aiClear" type="button">پاک‌کردن گفتگو</button></div>
+  <div class="ai-note">هوش مصنوعی فقط پیشنهاد می‌دهد؛ هیچ پیام یا عملیات مدیریتی را خودکار ارسال یا اجرا نمی‌کند. متن ارسالی برای پردازش به Cloudflare فرستاده می‌شود؛ اطلاعات حساس مشتری را وارد نکن.</div>
+ </section>
+</div>
+
+
+var aiMode="chat",aiHistory=[],aiBusy=false;
+function aiOpen(){el("aiSheet").classList.add("open");el("aiInput").focus()}
+function aiClose(){el("aiSheet").classList.remove("open")}
+function aiBubble(text,who){var d=document.createElement("div");d.className="ai-msg "+who;d.textContent=text;el("aiLog").appendChild(d);el("aiLog").scrollTop=el("aiLog").scrollHeight}
+async function aiSend(){
+ if(aiBusy)return;var input=el("aiInput"),textValue=input.value.trim();if(!textValue)return;
+ aiBusy=true;el("aiSend").disabled=true;aiBubble(textValue,"user");input.value="";
+ var pending=document.createElement("div");pending.className="ai-msg bot";pending.textContent="در حال فکر کردن…";el("aiLog").appendChild(pending);
+ try{
+  var result=await call("/api/ai/assistant","POST",{mode:aiMode,text:textValue,history:aiHistory});
+  pending.textContent=result.answer||"پاسخی دریافت نشد.";
+  if(aiMode==="chat"){aiHistory.push({role:"user",content:textValue},{role:"assistant",content:result.answer||""});aiHistory=aiHistory.slice(-8)}
+ }catch(err){pending.textContent="خطا در اتصال به هوش مصنوعی: "+err.message}
+ finally{aiBusy=false;el("aiSend").disabled=false;el("aiLog").scrollTop=el("aiLog").scrollHeight;input.focus()}
+}
+el("aiClose").addEventListener("click",aiClose);
+el("aiSheet").addEventListener("click",function(e){if(e.target===el("aiSheet"))aiClose()});
+el("aiSend").addEventListener("click",aiSend);
+el("aiInput").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();aiSend()}});
+el("aiClear").addEventListener("click",function(){aiHistory=[];el("aiLog").innerHTML="";aiBubble("گفتگوی تازه شروع شد. چطور کمک کنم؟","bot")});
+el("aiModes").querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){aiMode=b.dataset.mode;el("aiModes").querySelectorAll("button").forEach(function(x){x.classList.toggle("active",x===b)});el("aiInput").placeholder=aiMode==="classify"?"متن پیام مشتری را برای تحلیل وارد کن…":aiMode==="reply"?"پیام مشتری را وارد کن تا پاسخ پیشنهادی بسازم…":aiMode==="summary"?"اطلاعات یا فعالیت‌ها را برای گزارش وارد کن…":"پیام یا درخواستت را اینجا بنویس…";})});
+
 installSettingsPanel();
 installKeywordRadar();
-document.querySelectorAll("#modirinoBottomNav [data-nav]").forEach(function(btn){btn.addEventListener("click",function(){document.querySelectorAll("#modirinoBottomNav button").forEach(function(x){x.classList.toggle("active",x===btn)});var target=btn.dataset.nav;if(target==="messages"){window.scrollTo({top:0,behavior:"smooth"});}if(target==="sms"){showSmsInbox();}if(target==="radar"){var k=Array.from(document.querySelectorAll("button")).find(function(x){return x.textContent.indexOf("رادار کلمات کلیدی")>=0});if(k)k.click();}if(target==="customers"){openCustomersDirectory();}if(target==="settings"){var b=el("settingsBtn");if(b)b.click();}});});
+document.querySelectorAll("#modirinoBottomNav [data-nav]").forEach(function(btn){btn.addEventListener("click",function(){document.querySelectorAll("#modirinoBottomNav button").forEach(function(x){x.classList.toggle("active",x===btn)});var target=btn.dataset.nav;if(target==="messages"){window.scrollTo({top:0,behavior:"smooth"});}if(target==="ai"){aiOpen();}if(target==="sms"){showSmsInbox();}if(target==="radar"){var k=Array.from(document.querySelectorAll("button")).find(function(x){return x.textContent.indexOf("رادار کلمات کلیدی")>=0});if(k)k.click();}if(target==="customers"){openCustomersDirectory();}if(target==="settings"){var b=el("settingsBtn");if(b)b.click();}});});
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(function(){});
 })();
