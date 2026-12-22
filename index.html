@@ -1110,7 +1110,7 @@ function showSmsInbox(){
    var tags=document.createElement("small");tags.style.color="var(--accent)";try{tags.textContent="رادار: "+JSON.parse(m.matched_keywords).join("، ")}catch(_){tags.textContent="هشدار رادار"}
    var tools=document.createElement("div");tools.style.cssText="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px";
    var result=document.createElement("div");result.style.cssText="display:none;white-space:pre-wrap;line-height:1.9;margin-top:10px;padding:10px;border-radius:10px;background:var(--surface);border:1px solid var(--line)";
-   [["تحلیل هوشمند","classify"],["پیشنهاد پاسخ","reply"]].forEach(function(pair){var b=document.createElement("button");b.className="mini-btn";b.textContent=pair[0];b.onclick=async function(){b.disabled=true;result.style.display="block";result.textContent="هوش مصنوعی در حال بررسی پیام است…";try{var out=await call("/api/ai/assistant","POST",{mode:pair[1],text:"شماره فرستنده: "+m.sender+"\nمتن پیامک مشتری:\n"+m.body});result.textContent=out.answer||"پاسخی دریافت نشد."}catch(e){result.textContent="خطا: "+e.message}finally{b.disabled=false}};tools.append(b)});
+   [["تحلیل هوشمند","classify"],["پیشنهاد پاسخ","reply"]].forEach(function(pair){var b=document.createElement("button");b.className="mini-btn";b.textContent=pair[0];b.onclick=async function(){b.disabled=true;result.style.display="block";result.textContent="هوش مصنوعی در حال بررسی پیام است…";try{var out=await call("/api/ai/assistant","POST",{mode:pair[1],text:"شماره فرستنده: "+m.sender+"\nمتن پیامک مشتری:\n"+m.body});result.textContent=out.answer||"پاسخی دریافت نشد.";if(out.payment_card&&out.payment_card.image)appendPaymentCardPreview(result,out.payment_card.image)}catch(e){result.textContent="خطا: "+e.message}finally{b.disabled=false}};tools.append(b)});
    item.append(sender,body,tags,tools,result);listBox.append(item);
   });
   if(!data.messages||!data.messages.length)listBox.textContent="هنوز پیامک واجد شرایطی دریافت نشده است.";
@@ -1120,6 +1120,12 @@ function showSmsInbox(){
 
 
 var aiMode="chat",aiHistory=[],aiBusy=false;
+function appendPaymentCardPreview(container,url){
+ if(!url)return;
+ var link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.className="payment-card-preview-link";
+ var image=document.createElement("img");image.src=url;image.alt="کارت پرداخت بانک پاسارگاد";image.className="payment-card-preview";
+ link.appendChild(image);container.appendChild(link);
+}
 function aiOpen(){el("aiSheet").classList.add("open");el("aiInput").focus()}
 function aiClose(){el("aiSheet").classList.remove("open")}
 function aiBubble(text,who){var d=document.createElement("div");d.className="ai-msg "+who;d.textContent=text;el("aiLog").appendChild(d);el("aiLog").scrollTop=el("aiLog").scrollHeight}
@@ -1130,6 +1136,7 @@ async function aiSend(){
  try{
   var result=await call("/api/ai/assistant","POST",{mode:aiMode,text:textValue,history:aiHistory});
   pending.textContent=result.answer||"پاسخی دریافت نشد.";
+  if(result.payment_card&&result.payment_card.image)appendPaymentCardPreview(pending,result.payment_card.image);
   if(aiMode==="chat"){aiHistory.push({role:"user",content:textValue},{role:"assistant",content:result.answer||""});aiHistory=aiHistory.slice(-8)}
  }catch(err){pending.textContent="خطا در اتصال به هوش مصنوعی: "+err.message}
  finally{aiBusy=false;el("aiSend").disabled=false;el("aiLog").scrollTop=el("aiLog").scrollHeight;input.focus()}
