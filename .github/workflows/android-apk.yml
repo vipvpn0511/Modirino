@@ -86,7 +86,7 @@ jobs:
           from pathlib import Path
           import re
           main = next(Path("android/app/src/main").rglob("MainActivity.java"))
-          package = re.search(r"package\s+([\w.]+);", main.read_text()).group(1)
+          package = re.search(r"package\\s+([\\w.]+);", main.read_text()).group(1)
           base = main.parent
           app_class = base / "ModirinoApplication.java"
           app_class.write_text(f"""package {package};
@@ -102,21 +102,16 @@ jobs:
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest.read_text()
           permissions = [
-            "android.permission.INTERNET",
-            "android.permission.WAKE_LOCK",
-            "android.permission.POST_NOTIFICATIONS",
-            "android.permission.VIBRATE",
-            "android.permission.ACCESS_NETWORK_STATE",
-            "android.permission.RECEIVE_BOOT_COMPLETED",
-            "android.permission.RECEIVE_SMS",
-            "android.permission.SCHEDULE_EXACT_ALARM",
-            "android.permission.FOREGROUND_SERVICE",
-            "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"
+            "android.permission.INTERNET", "android.permission.WAKE_LOCK",
+            "android.permission.POST_NOTIFICATIONS", "android.permission.VIBRATE",
+            "android.permission.ACCESS_NETWORK_STATE", "android.permission.RECEIVE_BOOT_COMPLETED",
+            "android.permission.RECEIVE_SMS", "android.permission.SCHEDULE_EXACT_ALARM",
+            "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING"
           ]
           for permission in permissions:
             if permission not in xml:
-              xml = xml.replace("<application", f'<uses-permission android:name="{permission}" />\n    <application', 1)
-          app_match = re.search(r"<application\b([^>]*)>", xml)
+              xml = xml.replace("<application", f'<uses-permission android:name="{permission}" />\\n    <application', 1)
+          app_match = re.search(r"<application\\b([^>]*)>", xml)
           if not app_match:
             raise SystemExit("Android application manifest element missing")
           attrs = app_match.group(1)
@@ -125,7 +120,7 @@ jobs:
           else:
             attrs += ' android:name=".ModirinoApplication"'
           xml = xml[:app_match.start(1)] + attrs + xml[app_match.end(1):]
-          service = re.search(r'<service\b[^>]*android:name="me\.pushy\.sdk\.services\.PushySocketService"[^>]*/?>', xml)
+          service = re.search(r'<service\\b[^>]*android:name="me\\.pushy\\.sdk\\.services\\.PushySocketService"[^>]*/?>', xml)
           if service:
             tag = service.group(0)
             if "android:foregroundServiceType=" not in tag:
@@ -134,11 +129,8 @@ jobs:
               tag = tag[:-2] + ' android:stopWithTask="false" />'
             xml = xml[:service.start()] + tag + xml[service.end():]
           else:
-            xml = xml.replace("</application>", '<service android:name="me.pushy.sdk.services.PushySocketService" android:exported="false" android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />\n    </application>')
+            xml = xml.replace("</application>", '<service android:name="me.pushy.sdk.services.PushySocketService" android:exported="false" android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />\\n    </application>')
           manifest.write_text(xml)
-
-          # Native Pushy receiver: Pushy Android sends data to this receiver even if
-          # the WebView is stopped. Build the actual Android system notification here.
           receiver = base / "PushReceiver.java"
           icon_dir = Path("android/app/src/main/res/drawable")
           icon_dir.mkdir(parents=True, exist_ok=True)
@@ -151,15 +143,12 @@ jobs:
           import android.app.*;
           import android.content.*;
           import android.graphics.Color;
-          import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
           import android.media.RingtoneManager;
           import android.media.AudioAttributes;
           import androidx.core.app.NotificationCompat;
           import androidx.core.app.NotificationManagerCompat;
-          import java.util.Locale;
-
           public class PushReceiver extends BroadcastReceiver {{
             private static final String CHANNEL = "modirino_command_center_v3";
             @Override public void onReceive(Context context, Intent intent) {{
@@ -177,43 +166,26 @@ jobs:
               String url = value(data, "url", "");
               if (!url.isEmpty()) open.putExtra("modirino_notification_url", url);
               int request = Math.abs((conversationId + title).hashCode());
-              PendingIntent tap = PendingIntent.getActivity(context, request, open,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+              PendingIntent tap = PendingIntent.getActivity(context, request, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
               NotificationCompat.Builder notification = new NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(R.drawable.ic_modirino_notification)
-                .setColor(Color.rgb(22, 140, 255))
-                .setColorized(false)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
-                .setContentIntent(tap)
-                .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setSmallIcon(R.drawable.ic_modirino_notification).setColor(Color.rgb(22, 140, 255))
+                .setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+                .setContentIntent(tap).setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-                .setVibrate(new long[]{{0, 300, 180, 300}})
-                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(false)
-                .setShowWhen(true)
-                .setWhen(System.currentTimeMillis());
+                .setVibrate(new long[]{0, 300, 180, 300}).setAutoCancel(true).setShowWhen(true);
               NotificationManagerCompat.from(context).notify("modirino-message", request, notification.build());
             }}
             private static String value(Bundle data, String key, String fallback) {{
-              Object value = data.get(key);
-              return value == null ? fallback : String.valueOf(value);
+              Object value = data.get(key); return value == null ? fallback : String.valueOf(value);
             }}
             private static void createChannel(Context context) {{
               if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
                 NotificationManager manager = context.getSystemService(NotificationManager.class);
                 if (manager != null && manager.getNotificationChannel(CHANNEL) == null) {{
-                  NotificationChannel channel = new NotificationChannel(CHANNEL,
-                    "مدیرینو · مرکز فرماندهی", NotificationManager.IMPORTANCE_HIGH);
-                  channel.setDescription("اعلان فوری پیام‌های مشتریان حتی در زمان بسته بودن برنامه");
-                  channel.enableVibration(true);
-                  channel.setVibrationPattern(new long[]{{0, 300, 180, 300}});
+                  NotificationChannel channel = new NotificationChannel(CHANNEL, "مدیرینو · مرکز فرماندهی", NotificationManager.IMPORTANCE_HIGH);
+                  channel.enableVibration(true); channel.setVibrationPattern(new long[]{0, 300, 180, 300});
                   channel.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build());
-                  channel.setLightColor(Color.rgb(22, 140, 255));
-                  channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
                   manager.createNotificationChannel(channel);
                 }}
               }}
@@ -226,6 +198,7 @@ jobs:
             xml = xml.replace("</application>", '<meta-data android:name="me.pushy.sdk.notification.icon" android:resource="@drawable/ic_modirino_notification" />\\n    </application>')
           manifest.write_text(xml)
           PY
+
       - name: Configure SMS keyword radar
         run: python3 scripts/setup-sms-native.py
 
@@ -259,15 +232,20 @@ jobs:
           chmod +x gradlew
           for attempt in 1 2 3; do
             echo "Gradle build attempt $attempt/3"
-            if ./gradlew assembleDebug --no-daemon --stacktrace; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              sleep $((attempt * 25))
-            fi
+            if ./gradlew assembleDebug --no-daemon --stacktrace; then exit 0; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 25)); fi
           done
           echo "Gradle build failed after 3 attempts"
           exit 1
+
+      - name: Verify APK package and alignment
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.modirino.admin'"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          sha256sum "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
