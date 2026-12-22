@@ -99,7 +99,15 @@ public final class SmsTokenStore {
   public static String read(Context context) throws Exception {
     SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     String ivValue = prefs.getString("iv", ""), cipherValue = prefs.getString("ciphertext", "");
-    if (ivValue.isEmpty() || cipherValue.isEmpty()) return "";
+    if (ivValue.isEmpty() || cipherValue.isEmpty()) {
+      // Migrate the previous private SharedPreferences token into Android Keystore encryption.
+      SharedPreferences legacy = context.getSharedPreferences("modirino_sms", Context.MODE_PRIVATE);
+      String oldToken = legacy.getString("device_token", "");
+      if (oldToken.length() != 64) return "";
+      save(context, oldToken);
+      legacy.edit().remove("device_token").apply();
+      return oldToken;
+    }
     byte[] iv = Base64.decode(ivValue, Base64.NO_WRAP);
     byte[] encrypted = Base64.decode(cipherValue, Base64.NO_WRAP);
     Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
@@ -132,7 +140,7 @@ public class SmsRadarReceiver extends BroadcastReceiver {
     if (from.matches("^\\+?\\d{3,8}$")) return true;
     if (from.matches(".*(بانک|bank|pasargad|mellat|saman|melli|tejarat|saderat|sepah|parsian|ayandeh|refah).*")) return true;
     if (text.matches("(?s).*(رمز پویا|رمز یکبار مصرف|رمز یکبارمصرف|رمز دوم|رمز ورود|کد تایید|کد تأیید|کد ورود|کد اعتبارسنجی|otp|one time password|verification code).*")) return true;
-    if (text.matches("(?s).*(برداشت|واریز|انتقال وجه|تراکنش|مانده حساب|موجودی حساب|خرید با کارت|پرداخت موفق|رمز اینترنت بانک|همراه بانک).*")) return true;
+    if (text.matches("(?s).*(برداشت از حساب|واریز موفق|واریز به حساب|انتقال وجه انجام|تراکنش.{0,30}(موفق|ناموفق)|مانده حساب|موجودی حساب|خرید با کارت|پرداخت موفق|رمز اینترنت بانک|همراه بانک).*")) return true;
     return false;
   }
   @Override public void onReceive(Context context, Intent intent) {
