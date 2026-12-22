@@ -1342,6 +1342,9 @@ async function executeModirinoReadTool(env, name, args, actor) {
 
 async function processDueOwnerTasks(env) {
   if(!env.DB) return {checked:0,notified:0,failed:0,skipped:true};
+  // Scheduled retention enforcement for SMS: 30 days maximum and 1,000 newest rows.
+  await env.DB.prepare("DELETE FROM sms_messages WHERE julianday(received_at)<julianday('now','-30 days')").run();
+  await env.DB.prepare("DELETE FROM sms_messages WHERE id IN (SELECT id FROM sms_messages ORDER BY received_at DESC LIMIT -1 OFFSET 1000)").run();
   const {results}=await env.DB.prepare("SELECT id,title,details,due_at FROM owner_ai_tasks WHERE status='open' AND due_at IS NOT NULL AND reminder_sent_at IS NULL AND julianday(due_at)<=julianday('now') ORDER BY due_at ASC LIMIT 25").all();
   const report={checked:(results||[]).length,notified:0,failed:0};
   for(const task of results||[]) {
@@ -1384,9 +1387,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS sms_devices (token_hash TEXT PRIMARY KEY,admin_id TEXT NOT NULL,device_label TEXT NOT NULL DEFAULT 'android',active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,last_seen_at TEXT)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS sms_messages (id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL UNIQUE,sender TEXT NOT NULL,body TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,received_at TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sms_received ON sms_messages(received_at DESC)").run();
-    // Minimize retained SMS data: keep at most 30 days and 1,000 most recent records.
-    await env.DB.prepare("DELETE FROM sms_messages WHERE julianday(received_at)<julianday('now','-30 days')").run();
-    await env.DB.prepare("DELETE FROM sms_messages WHERE id IN (SELECT id FROM sms_messages ORDER BY received_at DESC LIMIT -1 OFFSET 1000)").run();
+
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (credential_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,public_key TEXT NOT NULL,counter INTEGER NOT NULL DEFAULT 0,transports TEXT,device_type TEXT,backed_up INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id,active)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY,challenge TEXT NOT NULL,purpose TEXT NOT NULL,user_id TEXT NOT NULL,expires_at TEXT NOT NULL)").run();
