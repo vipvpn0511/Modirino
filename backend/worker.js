@@ -42,7 +42,7 @@ export default {
 
     if (url.pathname === "/api/sms/auto-reply-settings" && request.method === "GET") {
       const actor=await authenticate(request,env);
-      if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      if(!actor || actor.id!=="legacy-owner" && actor.role!=="owner") return respond({ok:false,error:"owner_required"},403);
       const settings=await env.DB.prepare("SELECT auto_reply_enabled FROM sms_ai_settings WHERE id=1").first();
       return respond({ok:true,enabled:Boolean(settings?.auto_reply_enabled)});
     }
@@ -67,8 +67,10 @@ export default {
       const input = String(data.text || data.prompt || "").trim().slice(0, 8000);
       if (!input) return respond({ ok: false, error: "text_required" }, 400);
       if ((mode === "chat" || mode === "reply") && isCardNumberRequest(input)) {
+        const cardNumber = getPaymentCardNumber(env);
+        if (!cardNumber) return respond({ok:false,error:"payment_card_secret_not_configured"},503);
         await audit(env, actor, "ai.payment_card.reply", "assistant", { source: "fixed_payment_information" });
-        return respond({ ok: true, mode, answer: PAYMENT_CARD_REPLY, payment_card: { number: PAYMENT_CARD_NUMBER, image: PAYMENT_CARD_IMAGE } });
+        return respond({ ok: true, mode, answer: formatPaymentCardNumber(cardNumber), payment_card: { number: cardNumber, image: PAYMENT_CARD_IMAGE } });
       }
       if (!env.AI) return respond({ ok: false, error: "ai_binding_not_configured" }, 503);
       const history = Array.isArray(data.history) ? data.history.slice(-8).filter(x => ["user", "assistant"].includes(x?.role) && typeof x?.content === "string").map(x => ({ role: x.role, content: x.content.slice(0, 1800) })) : [];
@@ -242,6 +244,11 @@ export default {
           }
           const selected = callbackData.match(/^(purchase|renewal):(1m|2m|3m)$/);
           if (selected && callbackChatId) {
+            const cardNumber = getPaymentCardNumber(env);
+            if (!cardNumber) {
+              await send("اطلاعات پرداخت موقتاً در دسترس نیست. لطفاً با مدیر تماس بگیرید.");
+              return respond({ok:false,error:"payment_card_secret_not_configured"},503);
+            }
             const plans = {
               "1m":{title:"یک‌ماهه",months:1,amount:200000},
               "2m":{title:"دوماهه",months:2,amount:400000},
@@ -253,7 +260,7 @@ export default {
               .bind(orderId,conversationId,callbackChatId,callbackName,callbackUser.username||null,selected[1],selected[2],plan.title,plan.amount).run();
             await audit(env,{id:"telegram:"+callbackChatId,label:callbackName},"subscription.order.created",orderId,{plan:selected[2],amount_toman:plan.amount,order_type:selected[1]});
             const typeLabel = selected[1] === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
-            await send("✅ درخواست شما ثبت شد.\n\n📦 نوع درخواست: "+typeLabel+"\n🗓 پلن: "+plan.title+"\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\nشماره کارت جهت واریز:\n5022291551135526\n👤 به نام: علی خزیمه\n\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید.\n\n📝 توضیحات: ممکن است تمدید اشتراک با چند دقیقه تأخیر انجام شود.\n\n🕓 وضعیت سفارش: «در صف بررسی»\nکد پیگیری: "+orderId,{inline_keyboard:[
+            await send("✅ درخواست شما ثبت شد.\n\n📦 نوع درخواست: "+typeLabel+"\n🗓 پلن: "+plan.title+"\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\nشماره کارت جهت واریز:\n"+formatPaymentCardNumber(cardNumber)+"\n👤 به نام: علی خزیمه\n\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید.\n\n📝 توضیحات: ممکن است تمدید اشتراک با چند دقیقه تأخیر انجام شود.\n\n🕓 وضعیت سفارش: «در صف بررسی»\nکد پیگیری: "+orderId,{inline_keyboard:[
               [{text:"🔄 بازگشت به منوی اصلی",callback_data:"main_menu"}]
             ]});
             return respond({ok:true,order_created:true,order_id:orderId});
@@ -386,15 +393,16 @@ export default {
             await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
               .bind(id(),conversationId,externalId,supportIntent.category,supportIntent.priority,supportIntent.needs_human?1:0,supportIntent.summary).run();
             if(isCardNumberRequest(message.text)) {
-              supportIntent={category:"payment",priority:"normal",needs_human:false,summary:"درخواست شماره کارت پرداخت",reply:PAYMENT_CARD_REPLY};
+              supportIntent={category:"payment",priority:"normal",needs_human:false,summary:"درخواست شماره کارت پرداخت",reply:getPaymentCardReply(env)};
             }
             const autoReplySettings=await env.DB.prepare("SELECT auto_reply_enabled FROM ai_settings WHERE id=1").first();
             const cardRequested=isCardNumberRequest(message.text);
-            const safeAutoReply=cardRequested || await verifyCustomerAutoReply(env,message.text,supportIntent.reply,"telegram");
+            const cardNumber=getPaymentCardNumber(env);
+            const safeAutoReply=cardRequested ? Boolean(cardNumber) : await verifyCustomerAutoReply(env,message.text,supportIntent.reply,"telegram");
             if((cardRequested || autoReplySettings?.auto_reply_enabled) && !supportIntent.needs_human && supportIntent.priority==="normal" && safeAutoReply) {
               const telegramMethod=cardRequested?"sendPhoto":"sendMessage";
               const telegramPayload=cardRequested
-                ?{chat_id:peerId,photo:PAYMENT_CARD_IMAGE,caption:"شماره کارت: 5022 2915 5113 5526\nبه نام: علی خزیمه\nلطفاً واریز کردید اطلاع بدین."}
+                ?{chat_id:peerId,photo:PAYMENT_CARD_IMAGE,caption:"شماره کارت: "+formatPaymentCardNumber(cardNumber)+"\nبه نام: علی خزیمه\nلطفاً واریز کردید اطلاع بدین."}
                 :{chat_id:peerId,text:supportIntent.reply};
               const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+telegramMethod,{
                 method:"POST",headers:{"content-type":"application/json"},
@@ -403,7 +411,7 @@ export default {
               const sentData=await sent.json().catch(()=>({}));
               if(sent.ok && sentData.ok) {
                 const replyMessage=sentData.result||{};
-                const savedReply=cardRequested?"🖼 تصویر کارت بانک پاسارگاد · "+PAYMENT_CARD_NUMBER:supportIntent.reply;
+                const savedReply=cardRequested?"🖼 تصویر کارت بانک پاسارگاد · "+cardNumber:supportIntent.reply;
                 await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'out',?,?,?)")
                   .bind(id(),conversationId,"ai-"+String(replyMessage.message_id||externalId),"مدیرینو · هوش مصنوعی",savedReply,new Date((replyMessage.date||Math.floor(Date.now()/1000))*1000).toISOString()).run();
                 await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.auto_reply",conversationId,{source_message_id:externalId,model:"@cf/zai-org/glm-4.7-flash",category:supportIntent.category,priority:supportIntent.priority,needs_human:supportIntent.needs_human,media:cardRequested?"photo":null});
@@ -486,7 +494,8 @@ export default {
     }
 
     if (url.pathname === "/api/sms/device/register" && request.method === "POST") {
-      const actor=await authenticate(request,env); if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const actor=await authenticate(request,env);
+      if(!actor || actor.id!=="legacy-owner" && actor.role!=="owner") return respond({ok:false,error:"owner_required"},403);
       const data=await safeJson(request);
       const deviceLabel=String(data?.device_label||"android").slice(0,40);
       const deviceToken=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
@@ -505,6 +514,7 @@ export default {
       const body=String(data?.body||"").trim().slice(0,3000);
       const receivedAt=String(data?.received_at||"").slice(0,40);
       if(!sender||!body||!receivedAt) return respond({ok:false,error:"invalid_sms"},400);
+      if(isSensitiveSms(sender,body)) return respond({ok:true,matched:false,skipped:"sensitive_sms"});
       const cardRequest=isCardNumberRequest(body);
       const config=await env.DB.prepare("SELECT enabled FROM keyword_config WHERE id=1").first();
       const smsSetting=await env.DB.prepare("SELECT auto_reply_enabled FROM sms_ai_settings WHERE id=1").first();
@@ -524,7 +534,10 @@ export default {
       await env.DB.prepare("UPDATE sms_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE token_hash=?").bind(tokenHash).run();
       let smsReply="";
       if(inserted.meta?.changes) {
-        if(cardRequest) smsReply="بانک پاسارگاد: "+PAYMENT_CARD_NUMBER;
+        if(cardRequest) {
+          const cardNumber=getPaymentCardNumber(env);
+          if(cardNumber) smsReply="بانک پاسارگاد: "+formatPaymentCardNumber(cardNumber);
+        }
         const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
         await sendPushyToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+words.join("، ")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId},device.admin_id);
         await audit(env,{id:"system",label:"رادار پیامک"},"sms.keyword.match",smsId,{sender,keywords:words,category});
@@ -550,7 +563,8 @@ export default {
       return respond({ok:true,matched:true,stored:Boolean(inserted.meta?.changes),keywords:words,sms_reply:smsReply||undefined});
     }
     if (url.pathname === "/api/sms/messages" && request.method === "GET") {
-      if(!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const actor=await authenticate(request,env);
+      if(!actor || actor.id!=="legacy-owner" && actor.role!=="owner") return respond({ok:false,error:"owner_required"},403);
       const {results}=await env.DB.prepare("SELECT id,sender,body,matched_keywords,category,received_at,created_at FROM sms_messages ORDER BY received_at DESC LIMIT 200").all();
       return respond({ok:true,messages:results||[]});
     }
@@ -1059,9 +1073,27 @@ async function sendPushToAll(env,payload) {
   return report;
 }
 
-const PAYMENT_CARD_NUMBER = "5022291551135526";
 const PAYMENT_CARD_IMAGE = "https://wsrv.nl/?url=https%3A%2F%2Fvipvpn0511.github.io%2FModirino%2Fassets%2Fpasargad-payment-card.svg&output=jpg&w=1200&q=90";
-const PAYMENT_CARD_REPLY = "5022 2915 5113 5526";
+function getPaymentCardNumber(env) {
+  const value=String(env?.PAYMENT_CARD_NUMBER||"").replace(/\D/g,"");
+  return /^\d{16}$/.test(value) ? value : "";
+}
+function formatPaymentCardNumber(value) {
+  const digits=String(value||"").replace(/\D/g,"");
+  return /^\d{16}$/.test(digits) ? digits.match(/.{1,4}/g).join(" ") : "";
+}
+function getPaymentCardReply(env) {
+  const number=getPaymentCardNumber(env);
+  return number ? formatPaymentCardNumber(number) : "";
+}
+function isSensitiveSms(sender,body) {
+  const from=normalizeKeyword(sender), text=normalizeKeyword(body);
+  if (/^\+?\d{3,8}$/.test(from)) return true;
+  if (/(بانک|bank|pasargad|mellat|saman|melli|tejarat|saderat|sepah|parsian|ayandeh|refah)/i.test(from)) return true;
+  if (/(رمز پویا|رمز یکبار مصرف|رمز یکبارمصرف|رمز دوم|رمز ورود|کد تایید|کد تأیید|کد ورود|کد اعتبارسنجی|otp|one time password|verification code)/i.test(text)) return true;
+  if (/(برداشت|واریز|انتقال وجه|تراکنش|مانده حساب|موجودی حساب|خرید با کارت|پرداخت موفق|رمز اینترنت بانک|همراه بانک)/i.test(text)) return true;
+  return false;
+}
 function isCardNumberRequest(value) {
   const text = normalizeKeyword(value).replace(/[؟?!،,.؛:]/g," ");
   const asksCard = /(شماره کارت|کارت بانک|کارت پرداخت|کارت رو بده|کارتو بده|کارت میدی|کارت دارید|کارت دارین|شماره حساب|اطلاعات واریز|کجا واریز|برای واریز|کارت پاسارگاد)/.test(text);
@@ -1352,6 +1384,9 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS sms_devices (token_hash TEXT PRIMARY KEY,admin_id TEXT NOT NULL,device_label TEXT NOT NULL DEFAULT 'android',active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,last_seen_at TEXT)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS sms_messages (id TEXT PRIMARY KEY,fingerprint TEXT NOT NULL UNIQUE,sender TEXT NOT NULL,body TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,received_at TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_sms_received ON sms_messages(received_at DESC)").run();
+    // Minimize retained SMS data: keep at most 30 days and 1,000 most recent records.
+    await env.DB.prepare("DELETE FROM sms_messages WHERE julianday(received_at)<julianday('now','-30 days')").run();
+    await env.DB.prepare("DELETE FROM sms_messages WHERE id IN (SELECT id FROM sms_messages ORDER BY received_at DESC LIMIT -1 OFFSET 1000)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkeys (credential_id TEXT PRIMARY KEY,user_id TEXT NOT NULL,public_key TEXT NOT NULL,counter INTEGER NOT NULL DEFAULT 0,transports TEXT,device_type TEXT,backed_up INTEGER NOT NULL DEFAULT 0,active INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_passkeys_user ON passkeys(user_id,active)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS passkey_challenges (id TEXT PRIMARY KEY,challenge TEXT NOT NULL,purpose TEXT NOT NULL,user_id TEXT NOT NULL,expires_at TEXT NOT NULL)").run();
