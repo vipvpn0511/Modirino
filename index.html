@@ -1017,8 +1017,17 @@ function installSettingsPanel(){
  head.append(title,close);var desc=document.createElement("p");desc.className="muted";desc.textContent="مدیریت ظاهر، اعلان‌ها و امنیت در یک فضای جداگانه.";
  var grid=document.createElement("div");grid.className="settings-grid";
  ["themeToggle","adminsBtn","notifyBtn","nativeNotifyBtn","passkeyBtn","logout"].forEach(function(id){var x=el(id);if(x){x.classList.add("btn","secondary");grid.appendChild(x)}});
+ var autoReplyWrap=document.createElement("label");autoReplyWrap.style.cssText="grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:13px;border:1px solid var(--line);border-radius:13px;background:var(--surface-soft);cursor:pointer";
+ var autoReplyToggle=document.createElement("input");autoReplyToggle.type="checkbox";autoReplyToggle.id="aiAutoReplyToggle";autoReplyToggle.style.cssText="width:20px;height:20px;accent-color:#278cf0";
+ var autoReplyCopy=document.createElement("span");autoReplyCopy.style.cssText="display:grid;gap:4px";
+ var autoReplyTitle=document.createElement("b");autoReplyTitle.textContent="پاسخ خودکار هوش مصنوعی تلگرام";
+ var autoReplyNote=document.createElement("small");autoReplyNote.className="muted";autoReplyNote.textContent="به‌صورت پیش‌فرض خاموش؛ فقط پیام‌های عادی با اولویت معمولی پاسخ خودکار می‌گیرند. موارد حساس به مدیر ارجاع می‌شوند.";
+ autoReplyCopy.append(autoReplyTitle,autoReplyNote);autoReplyWrap.append(autoReplyToggle,autoReplyCopy);grid.appendChild(autoReplyWrap);
+ async function loadAutoReplySetting(){try{var s=await call("/api/ai/auto-reply-settings");autoReplyToggle.checked=!!s.enabled}catch(e){autoReplyToggle.checked=false;autoReplyNote.textContent="وضعیت تنظیمات دریافت نشد؛ برای ایمنی پاسخ خودکار خاموش فرض شده است."}}
+ autoReplyToggle.onchange=async function(){var next=autoReplyToggle.checked;autoReplyToggle.disabled=true;try{var s=await call("/api/ai/auto-reply-settings","POST",{enabled:next});autoReplyToggle.checked=!!s.enabled;autoReplyNote.textContent=s.enabled?"پاسخ خودکار فقط برای پیام‌های عادی فعال است.":"پاسخ‌ها فقط به‌صورت پیش‌نویس پیشنهاد می‌شوند."}catch(e){autoReplyToggle.checked=!next;alert("ذخیره تنظیم پاسخ خودکار ناموفق بود: "+e.message)}finally{autoReplyToggle.disabled=false}};
+
  card.append(head,desc,grid);sheet.appendChild(card);document.body.appendChild(sheet);
- btn.onclick=function(){sheet.classList.add("open")};sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.classList.remove("open")});
+ btn.onclick=function(){sheet.classList.add("open");loadAutoReplySetting()};sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.classList.remove("open")});
 }
 var previousUnread=null;
 var originalRefresh=refresh;
