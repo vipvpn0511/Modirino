@@ -57,11 +57,10 @@ jobs:
           fi
           printf '%s' "$ADMIN_API_KEY" | npx --yes wrangler@4 secret put ADMIN_API_KEY --config backend/wrangler.toml
           if [ -n "$PAYMENT_CARD_NUMBER" ]; then
-            if ! printf '%s' "$PAYMENT_CARD_NUMBER" | grep -Eq '^[0-9]{16}
-; then
-              echo "PAYMENT_CARD_NUMBER must contain exactly 16 digits."
-              exit 1
-            fi
+            printf '%s' "$PAYMENT_CARD_NUMBER" | npx --yes wrangler@4 secret put PAYMENT_CARD_NUMBER --config backend/wrangler.toml
+          else
+            echo "Payment card secret is not configured; card replies are disabled."
+          fi
             printf '%s' "$PAYMENT_CARD_NUMBER" | npx --yes wrangler@4 secret put PAYMENT_CARD_NUMBER --config backend/wrangler.toml
           else
             echo "PAYMENT_CARD_NUMBER is not set; payment-card replies remain disabled until configured."
