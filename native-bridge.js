@@ -134,6 +134,10 @@ window.ModirinoNative = {
     if (!native) return false;
     return SmsRadar.saveRadarKeywords({ keywords });
   },
+  async saveSmsAutoReplyEnabled(enabled) {
+    if (!native) return false;
+    return SmsRadar.saveSmsAutoReplyEnabled({ enabled: !!enabled });
+  },
   async checkPushState() {
     if (!native) return { native: false, provider: "unavailable" };
     return { native: true, provider: "Pushy MQTT", available: Boolean(window.Pushy) };
