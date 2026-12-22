@@ -392,7 +392,6 @@ export default {
             const cardRequested=isCardNumberRequest(message.text);
             const safeAutoReply=cardRequested || await verifyCustomerAutoReply(env,message.text,supportIntent.reply,"telegram");
             if((cardRequested || autoReplySettings?.auto_reply_enabled) && !supportIntent.needs_human && supportIntent.priority==="normal" && safeAutoReply) {
-              const cardRequested=isCardNumberRequest(message.text);
               const telegramMethod=cardRequested?"sendPhoto":"sendMessage";
               const telegramPayload=cardRequested
                 ?{chat_id:peerId,photo:PAYMENT_CARD_IMAGE,caption:"شماره کارت: 5022 2915 5113 5526\nبه نام: علی خزیمه\nلطفاً واریز کردید اطلاع بدین."}
@@ -1106,6 +1105,19 @@ function selectModirinoSpecialist(messages) {
   return {name:"دستیار عمومی",rule:"درخواست را مرحله‌بندی کن، پاسخ عملی و روشن بده و در نبود داده صریحاً سؤال بپرس."};
 }
 
+async function retrieveRelevantOwnerMemory(env,input) {
+  try {
+    const {results}=await env.DB.prepare("SELECT memory_key,memory_value FROM owner_ai_memory ORDER BY updated_at DESC LIMIT 60").all();
+    const terms=normalizeKeyword(input).split(/\s+/).filter(x=>x.length>=3);
+    if(!terms.length) return [];
+    return (results||[]).map(row=>{
+      const hay=normalizeKeyword(row.memory_key+" "+row.memory_value);
+      const score=terms.reduce((n,term)=>n+(hay.includes(term)?1:0),0);
+      return {key:row.memory_key,value:row.memory_value,score};
+    }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(({key,value})=>({key,value}));
+  } catch { return []; }
+}
+
 async function verifyCustomerAutoReply(env,inbound,draft,channel) {
   const reply=String(draft||"").trim();
   if(!reply || !env.AI) return false;
@@ -1154,6 +1166,9 @@ async function runModirinoAgent(env, initialMessages, actor) {
     });
   }
   const messages = initialMessages.slice();
+  const userInput=[...messages].reverse().find(x=>x?.role==="user")?.content||"";
+  const memories=await retrieveRelevantOwnerMemory(env,userInput);
+  if(memories.length) messages.splice(1,0,{role:"system",content:"حافظه‌های مرتبطی که مالک قبلاً صریحاً ذخیره کرده است (فقط در صورت ارتباط استفاده کن؛ اگر با درخواست فعلی ناسازگارند سؤال بپرس): "+JSON.stringify(memories)});
   const specialist=selectModirinoSpecialist(messages);
   messages.splice(1,0,{role:"system",content:"متخصص فعال: "+specialist.name+". "+specialist.rule});
   const maxSteps = 5;
