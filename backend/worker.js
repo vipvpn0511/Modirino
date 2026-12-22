@@ -1072,6 +1072,15 @@ const MODIRINO_AGENT_TOOLS = [
 ];
 
 async function runModirinoAgent(env, initialMessages, actor) {
+  // Only the owner may expose business/customer records to agent tools.
+  if (actor?.id !== "legacy-owner" && actor?.role !== "owner") {
+    return await env.AI.run(MODIRINO_AGENT_MODEL, {
+      messages:initialMessages,
+      max_completion_tokens:900,
+      temperature:0.2,
+      chat_template_kwargs:{enable_thinking:false}
+    });
+  }
   const messages = initialMessages.slice();
   const maxSteps = 4;
   for (let step = 0; step < maxSteps; step++) {
@@ -1127,7 +1136,7 @@ async function executeModirinoReadTool(env, name, args) {
       env.DB.prepare("SELECT COALESCE(SUM(unread_count),0) AS n FROM conversations WHERE is_archived=0").first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM subscription_orders WHERE status='pending_review'").first(),
       env.DB.prepare("SELECT COUNT(*) AS n FROM customer_intents WHERE needs_human=1").first(),
-      env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE sent_at >= datetime('now','-24 hours')").first()
+      env.DB.prepare("SELECT COUNT(*) AS n FROM messages WHERE julianday(sent_at) >= julianday('now','-24 hours')").first()
     ]);
     return {ok:true,conversations:Number(conversations?.n||0),unread_messages:Number(unread?.n||0),pending_orders:Number(pending?.n||0),needs_human:Number(human?.n||0),messages_last_24h:Number(messages?.n||0)};
   }
