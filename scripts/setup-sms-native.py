@@ -45,6 +45,12 @@ public class SmsRadarPlugin extends Plugin {
     JSObject result = new JSObject(); result.put("saved", true);
     result.put("count", keywords.length()); call.resolve(result);
   }
+  @PluginMethod public void saveSmsAutoReplyEnabled(PluginCall call) {
+    boolean enabled = call.getBoolean("enabled", false);
+    getContext().getSharedPreferences("modirino_sms", Context.MODE_PRIVATE)
+      .edit().putBoolean("sms_auto_reply_enabled", enabled).apply();
+    JSObject result = new JSObject(); result.put("saved", true); result.put("enabled", enabled); call.resolve(result);
+  }
 }
 '''.replace("__PACKAGE__", package)
 (base / "SmsRadarPlugin.java").write_text(plugin)
@@ -71,6 +77,7 @@ public class SmsRadarReceiver extends BroadcastReceiver {
     SharedPreferences prefs = context.getSharedPreferences("modirino_sms", Context.MODE_PRIVATE);
     String token = prefs.getString("device_token", "");
     if (token.length() != 64) return;
+    boolean autoReplyEnabled = prefs.getBoolean("sms_auto_reply_enabled", false);
     JSONArray keys;
     try { keys = new JSONArray(prefs.getString("keywords", "[]")); }
     catch (Exception e) { return; }
@@ -91,8 +98,9 @@ public class SmsRadarReceiver extends BroadcastReceiver {
       String keyword = norm(keys.optString(i, ""));
       if (!keyword.isEmpty() && normalized.contains(keyword)) { matched = true; break; }
     }
-    // Non-matching SMS content never leaves this device.
-    if (!matched) return;
+    // By default only keyword matches leave the device. When the owner explicitly
+    // enables AI SMS auto-reply, ordinary incoming text messages are also processed.
+    if (!matched && !autoReplyEnabled) return;
     final PendingResult pending = goAsync();
     new Thread(() -> {
       HttpURLConnection connection = null;
