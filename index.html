@@ -824,6 +824,91 @@ html[data-theme="light"] #app .bubble.out{background:#c9e5ff!important;color:#12
  #modirinoBottomNav{width:calc(100% - 18px)!important;margin:8px auto calc(7px + env(safe-area-inset-bottom))!important}
 }
 @media(prefers-reduced-motion:no-preference){#app .conv{transition:background .16s,border-color .16s,transform .16s}#app .conv:active{transform:scale(.995)}}
+
+/* Modirino Telegram UX v2 — conversation-first layout */
+:root{--tg-blue:#2aabee;--tg-blue-deep:#168acd;--tg-bg:#0e1928;--tg-sidebar:#172536;--tg-border:rgba(160,190,220,.13);--tg-muted:#8fa5bd}
+#app{max-width:100%!important;padding:10px clamp(8px,1.3vw,20px) 14px!important}
+#app>.stats{display:none!important}
+#app>.topbar{min-height:62px;margin:0 0 9px!important;padding:8px 13px!important;border-radius:14px!important;background:#172536!important;border:1px solid var(--tg-border)!important;box-shadow:0 5px 20px #0002!important}
+#app .topbar .brand{gap:10px}
+#app .topbar .brand h1{font-size:17px!important;font-weight:800}
+#app .topbar .brand .muted{font-size:10px!important}
+#app .topbar .logo{width:39px!important;height:39px!important;border-radius:50%!important;overflow:hidden!important;background:#238ac5!important}
+#app .topbar .logo img{width:100%;height:100%;object-fit:cover}
+#app .topbar>div:last-child{gap:6px!important}
+#app .topbar button{min-height:36px;border-radius:10px!important;padding:7px 11px!important}
+#app .topbar .status{font-size:10px!important}
+#app .workspace{grid-template-columns:minmax(310px,370px) minmax(0,1fr)!important;gap:0!important;height:calc(100dvh - 94px)!important;min-height:520px!important;border:1px solid var(--tg-border);border-radius:15px;overflow:hidden;background:#0e1928}
+#app .workspace>.panel{border:0!important;border-radius:0!important;box-shadow:none!important;min-height:0!important}
+#app .list{background:#172536!important;border-left:1px solid var(--tg-border)!important;padding:0!important;min-height:0!important;height:100%!important;display:flex;flex-direction:column}
+#app .list>h3{padding:16px 16px 10px!important;margin:0!important;font-size:16px!important;font-weight:800}
+#app .tabs{padding:0 12px;margin:0 0 9px!important}
+#app .tabs button{border:0!important;border-radius:8px!important;background:transparent!important;color:#9eb2c7!important}
+#app .tabs button.active{background:#213b54!important;color:#55baf2!important}
+#app .searchbox{margin:0 12px 8px!important;width:calc(100% - 24px)!important;border-radius:22px!important;padding:10px 14px!important;background:#0f1d2c!important;border:1px solid #293d51!important}
+#app .filterrow{padding:0 12px;margin:0 0 7px!important}
+#app .filterrow select{background:#102033!important;border-radius:9px}
+#app .items{max-height:none!important;flex:1;overflow:auto!important;padding:2px 6px 12px!important}
+#app .conv{min-height:76px!important;margin:0!important;padding:10px 9px!important;border:0!important;border-bottom:1px solid rgba(160,190,220,.07)!important;border-radius:0!important;gap:11px!important}
+#app .conv:hover,#app .conv.active{background:#21394f!important;border-color:transparent!important}
+#app .conv-avatar{width:48px!important;height:48px!important;flex-basis:48px!important;background:linear-gradient(145deg,#36a9e8,#176b9f)!important;font-size:17px!important}
+#app .conv-copy{gap:4px!important}
+#app .conv-topline b{font-size:13px!important;font-weight:700!important}
+#app .conv-time{font-size:10px!important;color:#819ab3!important}
+#app .conv-meta{display:none!important}
+#app .conv-preview{font-size:11px!important;color:#a9bbce!important;line-height:1.55}
+#app .conv .unread{background:#2aabee!important;color:#fff!important;min-width:19px;text-align:center;padding:2px 6px!important}
+#app .chat{height:100%!important;min-height:0!important;background:#0e1928!important;position:relative;overflow:hidden}
+#app .chathead{min-height:62px!important;flex:0 0 62px;padding:8px 16px!important;background:#172536!important;border-bottom:1px solid var(--tg-border)!important}
+#app .chathead>div{display:flex;flex-direction:column;gap:3px}
+#app .chathead b{font-size:14px!important;font-weight:700}
+#app #chatMeta{display:block!important;font-size:10px!important;color:#72c6ed!important}
+#app .chathead #archive{font-size:10px!important}
+#app .history-tools{background:#101f30!important;border-bottom:1px solid var(--tg-border)!important;padding:6px 12px!important}
+#app .history-tools input{border-radius:18px!important;background:#172a3e!important}
+#app .messages{position:relative;flex:1!important;min-height:0!important;max-height:none!important;padding:20px clamp(14px,4vw,60px)!important;gap:8px!important;background-color:#0e1928!important;background-image:radial-gradient(circle at 20% 20%,rgba(42,171,238,.055) 0 2px,transparent 2.5px),radial-gradient(circle at 75% 65%,rgba(42,171,238,.045) 0 2px,transparent 2.5px);background-size:46px 46px,61px 61px}
+#app .bubble{max-width:min(72%,650px)!important;border:0!important;border-radius:15px 15px 4px 15px!important;padding:9px 12px!important;background:#1b3448!important;color:#e8f2fb!important;font-size:13px!important;box-shadow:0 2px 3px #0002!important}
+#app .bubble.out{border-radius:15px 15px 15px 4px!important;background:#174d70!important}
+#app .bubble time{font-size:9px!important;color:#91b6ce!important}
+#app .composer{flex:0 0 auto!important;align-items:flex-end!important;padding:10px 13px max(10px,env(safe-area-inset-bottom))!important;background:#172536!important;border-top:1px solid var(--tg-border)!important;gap:8px!important}
+#app .composer .reply{min-height:44px!important;max-height:120px!important;border-radius:22px!important;background:#0e1d2d!important;border:1px solid #2a4056!important;padding:11px 16px!important}
+#app .composer .mini-btn{border:0!important;background:transparent!important;color:#a9c2d7!important}
+#app .composer #send{width:43px;height:43px;min-width:43px;padding:0!important;border-radius:50%!important;background:#2aabee!important;font-size:0!important;position:relative}
+#app .composer #send:after{content:"➤";font-size:19px;color:white}
+#modirinoBottomNav{display:none!important}
+#app .foot{display:none!important}
+html[data-theme="light"] #app .workspace{background:#e8f0f7!important}
+html[data-theme="light"] #app .list,html[data-theme="light"] #app .topbar,html[data-theme="light"] #app .chathead,html[data-theme="light"] #app .composer{background:#f4f8fc!important}
+html[data-theme="light"] #app .chat{background:#e7eef5!important}
+html[data-theme="light"] #app .messages{background-color:#e7eef5!important}
+html[data-theme="light"] #app .conv:hover,html[data-theme="light"] #app .conv.active{background:#dcebf7!important}
+html[data-theme="light"] #app .conv-preview{color:#60778e!important}
+html[data-theme="light"] #app .composer .reply,html[data-theme="light"] #app .history-tools input{background:#fff!important;color:#18324b!important}
+html[data-theme="light"] #app .bubble{background:#fff!important;color:#18324b!important}
+html[data-theme="light"] #app .bubble.out{background:#d5edff!important;color:#123b5b!important}
+@media(max-width:760px){
+ #app{padding:0!important}
+ #app>.topbar{position:sticky!important;top:0!important;z-index:30!important;border-radius:0!important;margin:0!important;padding:8px 10px!important}
+ #app .topbar .status,#app .topbar #refresh{display:none!important}
+ #app .topbar .ai-top-btn,#app .topbar .theme-toggle{display:inline-flex!important}
+ #app .workspace{display:block!important;height:calc(100dvh - 57px)!important;min-height:0!important;border:0!important;border-radius:0!important}
+ #app .list{height:100%!important;min-height:0!important;border:0!important}
+ #app .items{max-height:none!important}
+ #app .chat{display:none!important;height:100%!important;min-height:0!important}
+ #app .workspace.mobile-chat .list{display:none!important}
+ #app .workspace.mobile-chat .chat{display:flex!important}
+ #app.chat-mode{position:fixed!important;inset:0!important;height:100dvh!important;z-index:100!important;padding:0!important}
+ #app.chat-mode>.topbar,#app.chat-mode>#modirinoBottomNav{display:none!important}
+ #app.chat-mode>.workspace{height:100dvh!important;min-height:0!important}
+ #app.chat-mode .chat{height:100dvh!important;min-height:0!important}
+ #app .chathead{min-height:58px!important;flex-basis:58px!important;padding:7px 10px!important}
+ #app .chathead .chat-back{display:inline-flex!important;min-width:38px!important;min-height:38px!important;border-radius:50%!important}
+ #app .messages{padding:12px 9px!important}
+ #app .bubble{max-width:88%!important;font-size:13px!important}
+ #app .composer{padding:7px 8px max(8px,env(safe-area-inset-bottom))!important}
+ #app .composer .reply{min-height:42px!important}
+}
+
 </style>
   <link rel="stylesheet" href="./assets/modirino-refresh.css?v=1">
 </head>
