@@ -738,6 +738,7 @@ html[data-theme="light"] .empty{background:#f6f9fd!important;color:#60748a!impor
 @media(prefers-reduced-motion:reduce){.modirino-cute-toast,.modirino-cute-toast.toast-leaving{animation:none}}
 html[data-theme="light"] .modirino-cute-toast{background:linear-gradient(135deg,rgba(33,126,207,.98),rgba(20,68,124,.98));}
 </style>
+  <link rel="stylesheet" href="./assets/modirino-refresh.css?v=1">
 </head>
 <body>
 <section class="login-wrap" id="login"><div class="login-card"><div class="brand"><div class="logo"><img src="./assets/modirino-icon.svg" alt="نشان مدیرینو"></div><div><h1>مدیرینو <span class="gold">PRO</span></h1><div class="muted">مرکز مدیریت پیام‌های تلگرام</div></div></div><h2 style="font-size:17px">ورود امن مدیر</h2><p class="muted" style="line-height:2">کلید مدیریتی Worker را وارد کن. کلید فقط تا زمان باز بودن همین صفحه در حافظه نگهداری می‌شود و در مرورگر ذخیره نخواهد شد.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="loginBtn" style="width:100%;margin-top:12px">ورود با رمز پنل</button><button id="loginThemeToggle" class="theme-toggle" type="button" style="width:100%;margin-top:9px">☀️ تغییر به حالت روشن</button><button id="passkeyLoginBtn" class="btn secondary" type="button" style="width:100%;margin-top:9px">ورود امن با کلید گوشی</button><button id="nativeBiometricLoginBtn" class="btn secondary hidden" type="button" style="width:100%;margin-top:9px">ورود با اثر انگشت اندروید</button><div class="err" id="loginErr"></div></div></section>
@@ -1109,7 +1110,7 @@ function showSmsInbox(){
    var tags=document.createElement("small");tags.style.color="var(--accent)";try{tags.textContent="رادار: "+JSON.parse(m.matched_keywords).join("، ")}catch(_){tags.textContent="هشدار رادار"}
    var tools=document.createElement("div");tools.style.cssText="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px";
    var result=document.createElement("div");result.style.cssText="display:none;white-space:pre-wrap;line-height:1.9;margin-top:10px;padding:10px;border-radius:10px;background:var(--surface);border:1px solid var(--line)";
-   [["تحلیل هوشمند","classify"],["پیشنهاد پاسخ","reply"]].forEach(function(pair){var b=document.createElement("button");b.className="mini-btn";b.textContent=pair[0];b.onclick=async function(){b.disabled=true;result.style.display="block";result.textContent="هوش مصنوعی در حال بررسی پیام است…";try{var out=await call("/api/ai/assistant","POST",{mode:pair[1],text:"شماره فرستنده: "+m.sender+"\nمتن پیامک مشتری:\n"+m.body});result.textContent=out.answer||"پاسخی دریافت نشد."}catch(e){result.textContent="خطا: "+e.message}finally{b.disabled=false}};tools.append(b)});
+   [["تحلیل هوشمند","classify"],["پیشنهاد پاسخ","reply"]].forEach(function(pair){var b=document.createElement("button");b.className="mini-btn";b.textContent=pair[0];b.onclick=async function(){b.disabled=true;result.style.display="block";result.textContent="هوش مصنوعی در حال بررسی پیام است…";try{var out=await call("/api/ai/assistant","POST",{mode:pair[1],text:"شماره فرستنده: "+m.sender+"\nمتن پیامک مشتری:\n"+m.body});result.textContent=out.answer||"پاسخی دریافت نشد.";if(out.payment_card&&out.payment_card.image)appendPaymentCardPreview(result,out.payment_card.image)}catch(e){result.textContent="خطا: "+e.message}finally{b.disabled=false}};tools.append(b)});
    item.append(sender,body,tags,tools,result);listBox.append(item);
   });
   if(!data.messages||!data.messages.length)listBox.textContent="هنوز پیامک واجد شرایطی دریافت نشده است.";
@@ -1119,6 +1120,12 @@ function showSmsInbox(){
 
 
 var aiMode="chat",aiHistory=[],aiBusy=false;
+function appendPaymentCardPreview(container,url){
+ if(!url)return;
+ var link=document.createElement("a");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.className="payment-card-preview-link";
+ var image=document.createElement("img");image.src=url;image.alt="کارت پرداخت بانک پاسارگاد";image.className="payment-card-preview";
+ link.appendChild(image);container.appendChild(link);
+}
 function aiOpen(){el("aiSheet").classList.add("open");el("aiInput").focus()}
 function aiClose(){el("aiSheet").classList.remove("open")}
 function aiBubble(text,who){var d=document.createElement("div");d.className="ai-msg "+who;d.textContent=text;el("aiLog").appendChild(d);el("aiLog").scrollTop=el("aiLog").scrollHeight}
@@ -1129,6 +1136,7 @@ async function aiSend(){
  try{
   var result=await call("/api/ai/assistant","POST",{mode:aiMode,text:textValue,history:aiHistory});
   pending.textContent=result.answer||"پاسخی دریافت نشد.";
+  if(result.payment_card&&result.payment_card.image)appendPaymentCardPreview(pending,result.payment_card.image);
   if(aiMode==="chat"){aiHistory.push({role:"user",content:textValue},{role:"assistant",content:result.answer||""});aiHistory=aiHistory.slice(-8)}
  }catch(err){pending.textContent="خطا در اتصال به هوش مصنوعی: "+err.message}
  finally{aiBusy=false;el("aiSend").disabled=false;el("aiLog").scrollTop=el("aiLog").scrollHeight;input.focus()}

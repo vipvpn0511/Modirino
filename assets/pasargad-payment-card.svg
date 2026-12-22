@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+<title id="title">کارت پرداخت بانک پاسارگاد</title><desc id="desc">شماره کارت 5022291551135526 و درخواست اطلاع پس از واریز</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#020a18"/><stop offset=".52" stop-color="#092b52"/><stop offset="1" stop-color="#030b1a"/></linearGradient>
+ <linearGradient id="glass" x2="1" y2="1"><stop stop-color="#ffffff" stop-opacity=".19"/><stop offset=".42" stop-color="#1b5b94" stop-opacity=".22"/><stop offset="1" stop-color="#06172d" stop-opacity=".82"/></linearGradient>
+ <linearGradient id="gold"><stop stop-color="#8f5a12"/><stop offset=".25" stop-color="#ffe7a0"/><stop offset=".55" stop-color="#d89a28"/><stop offset=".82" stop-color="#fff0b0"/><stop offset="1" stop-color="#98601b"/></linearGradient>
+ <linearGradient id="blue"><stop stop-color="#47bfff"/><stop offset="1" stop-color="#1257bd"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="13"/></filter>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="20" stdDeviation="24" flood-color="#000" flood-opacity=".55"/></filter>
+</defs>
+<rect width="1200" height="760" rx="54" fill="url(#bg)"/>
+<circle cx="1060" cy="40" r="240" fill="#087be0" opacity=".18" filter="url(#glow)"/>
+<circle cx="90" cy="690" r="250" fill="#e7a52f" opacity=".12" filter="url(#glow)"/>
+<g font-family="Tahoma,Arial,sans-serif">
+ <text x="1090" y="95" text-anchor="end" fill="#f7f9ff" font-size="44" font-weight="700">بانک پاسارگاد</text>
+ <text x="1090" y="140" text-anchor="end" fill="#e7b64f" font-size="24">PASARGAD BANK</text>
+ <path d="M70 175H1130" stroke="#ffffff" stroke-opacity=".16"/>
+ <g filter="url(#shadow)">
+  <rect x="70" y="205" width="1060" height="330" rx="38" fill="url(#glass)" stroke="url(#gold)" stroke-width="3"/>
+  <rect x="78" y="213" width="1044" height="314" rx="32" fill="none" stroke="#8bd6ff" stroke-opacity=".28"/>
+ </g>
+ <path d="M95 450Q340 330 570 440T1100 360" fill="none" stroke="#56baff" stroke-opacity=".24" stroke-width="3"/>
+ <path d="M95 485Q300 560 520 470T1100 490" fill="none" stroke="url(#gold)" stroke-opacity=".55" stroke-width="3"/>
+ <g transform="translate(125 250)">
+  <rect width="112" height="76" rx="12" fill="url(#blue)" stroke="#a9e3ff" stroke-width="2"/>
+  <path d="M16 19h80M16 31h80M16 43h80M16 55h80" stroke="#06172c" stroke-width="5" stroke-linecap="round"/>
+ </g>
+ <g transform="translate(1000 248)" fill="none" stroke="url(#gold)" stroke-width="5"><path d="M0 24h90l-8-18H8zM14 24v90h62V24M27 24v90M45 24v90M63 24v90"/></g>
+ <text x="600" y="405" text-anchor="middle" fill="#fff0b2" font-size="64" font-weight="700" letter-spacing="2">5022  2915  5113  5526</text>
+ <text x="600" y="475" text-anchor="middle" fill="#d8eaff" font-size="17" letter-spacing="5">PASARGAD PAYMENT CARD</text>
+ <g filter="url(#shadow)">
+  <rect x="70" y="575" width="1060" height="125" rx="30" fill="url(#glass)" stroke="#4aaeff" stroke-opacity=".8" stroke-width="2"/>
+ </g>
+ <circle cx="140" cy="637" r="35" fill="url(#blue)" stroke="#a9e4ff" stroke-width="2"/>
+ <path d="M124 638l11 11 22-25" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+ <text x="1080" y="632" text-anchor="end" fill="#fff" font-size="34" font-weight="700">لطفاً پس از واریز، اطلاع دهید</text>
+ <text x="1080" y="674" text-anchor="end" fill="#c7d9ee" font-size="22">با تشکر از همراهی شما</text>
+</g>
+</svg>
