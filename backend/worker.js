@@ -1037,7 +1037,7 @@ async function sendPushToAll(env,payload) {
 }
 
 const PAYMENT_CARD_NUMBER = "5022291551135526";
-const PAYMENT_CARD_IMAGE = "https://vipvpn0511.github.io/Modirino/assets/pasargad-payment-card.svg";
+const PAYMENT_CARD_IMAGE = "https://wsrv.nl/?url=https%3A%2F%2Fvipvpn0511.github.io%2FModirino%2Fassets%2Fpasargad-payment-card.svg&output=jpg&w=1200&q=90";
 const PAYMENT_CARD_REPLY = "5022 2915 5113 5526";
 function isCardNumberRequest(value) {
   const text = normalizeKeyword(value).replace(/[؟?!،,.؛:]/g," ");
