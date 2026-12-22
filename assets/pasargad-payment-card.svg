@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
-<title id="title">کارت پرداخت بانک پاسارگاد</title><desc id="desc">شماره کارت 5022291551135526</desc>
+<title id="title">کارت پرداخت بانک پاسارگاد</title><desc id="desc">شماره کارت به‌صورت امن در پیام همراه تصویر نمایش داده می‌شود</desc>
 <defs>
  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#020a18"/><stop offset=".52" stop-color="#092b52"/><stop offset="1" stop-color="#030b1a"/></linearGradient>
  <linearGradient id="glass" x2="1" y2="1"><stop stop-color="#ffffff" stop-opacity=".19"/><stop offset=".42" stop-color="#1b5b94" stop-opacity=".22"/><stop offset="1" stop-color="#06172d" stop-opacity=".82"/></linearGradient>
@@ -26,7 +26,7 @@
   <path d="M16 19h80M16 31h80M16 43h80M16 55h80" stroke="#06172c" stroke-width="5" stroke-linecap="round"/>
  </g>
  <g transform="translate(1000 248)" fill="none" stroke="url(#gold)" stroke-width="5"><path d="M0 24h90l-8-18H8zM14 24v90h62V24M27 24v90M45 24v90M63 24v90"/></g>
- <text x="600" y="405" text-anchor="middle" fill="#fff0b2" font-size="64" font-weight="700" letter-spacing="2">5022  2915  5113  5526</text>
+ <text x="600" y="405" text-anchor="middle" fill="#fff0b2" font-size="64" font-weight="700" letter-spacing="2">••••  ••••  ••••  ••••</text>
  <text x="600" y="475" text-anchor="middle" fill="#d8eaff" font-size="17" letter-spacing="5">PASARGAD PAYMENT CARD</text>
  <g filter="url(#shadow)">
   <rect x="70" y="575" width="1060" height="125" rx="30" fill="url(#glass)" stroke="#4aaeff" stroke-opacity=".8" stroke-width="2"/>
