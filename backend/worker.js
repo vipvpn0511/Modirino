@@ -389,7 +389,9 @@ export default {
               supportIntent={category:"payment",priority:"normal",needs_human:false,summary:"درخواست شماره کارت پرداخت",reply:PAYMENT_CARD_REPLY};
             }
             const autoReplySettings=await env.DB.prepare("SELECT auto_reply_enabled FROM ai_settings WHERE id=1").first();
-            const cardRequested=isCardNumberRequest(message.text);\n            const safeAutoReply=cardRequested || await verifyCustomerAutoReply(env,message.text,supportIntent.reply,"telegram");\n            if((cardRequested || autoReplySettings?.auto_reply_enabled) && !supportIntent.needs_human && supportIntent.priority==="normal" && safeAutoReply) {
+            const cardRequested=isCardNumberRequest(message.text);
+            const safeAutoReply=cardRequested || await verifyCustomerAutoReply(env,message.text,supportIntent.reply,"telegram");
+            if((cardRequested || autoReplySettings?.auto_reply_enabled) && !supportIntent.needs_human && supportIntent.priority==="normal" && safeAutoReply) {
               const cardRequested=isCardNumberRequest(message.text);
               const telegramMethod=cardRequested?"sendPhoto":"sendMessage";
               const telegramPayload=cardRequested
@@ -535,7 +537,11 @@ export default {
             ],max_completion_tokens:220,temperature:0.1,chat_template_kwargs:{enable_thinking:false}});
             const raw=String(aiResult?.choices?.[0]?.message?.content||aiResult?.response||"").trim();
             const parsed=JSON.parse(raw.replace(/^\`\`\`(?:json)?\s*/i,"").replace(/\`\`\`$/,""));
-            if(parsed?.needs_human===false && typeof parsed.reply==="string" && parsed.reply.trim().length>0 && parsed.reply.length<=480) {\n              const candidate=parsed.reply.trim();\n              if(await verifyCustomerAutoReply(env,body,candidate,"sms")) smsReply=candidate;\n              else await audit(env,{id:"system",label:"پاسخ‌گوی پیامک هوشمند"},"sms.ai_quality_gate_blocked",smsId,{reason:"review_not_approved"});\n            }
+            if(parsed?.needs_human===false && typeof parsed.reply==="string" && parsed.reply.trim().length>0 && parsed.reply.length<=480) {
+              const candidate=parsed.reply.trim();
+              if(await verifyCustomerAutoReply(env,body,candidate,"sms")) smsReply=candidate;
+              else await audit(env,{id:"system",label:"پاسخ‌گوی پیامک هوشمند"},"sms.ai_quality_gate_blocked",smsId,{reason:"review_not_approved"});
+            }
             await audit(env,{id:"system",label:"پاسخ‌گوی پیامک هوشمند"},"sms.ai_auto_reply",smsId,{sent:Boolean(smsReply),needs_human:Boolean(parsed?.needs_human)});
           } catch(error) {
             await audit(env,{id:"system",label:"پاسخ‌گوی پیامک هوشمند"},"sms.ai_auto_reply_failed",smsId,{error:String(error?.message||error).slice(0,120)});
@@ -1192,12 +1198,18 @@ async function runModirinoAgent(env, initialMessages, actor) {
     }
   }
   // One final response without tools prevents an unbounded agent loop.
-  return await env.AI.run(MODIRINO_AGENT_MODEL, {
+  const finalResult=await env.AI.run(MODIRINO_AGENT_MODEL, {
     messages:messages.concat([{role:"system",content:"اکنون بدون فراخوانی ابزار، فقط بر اساس نتایج ابزارهای همین گفتگو پاسخ نهایی بده. اگر داده‌ای موجود نیست صریح بگو."}]),
     max_completion_tokens:900,
     temperature:0.2,
     chat_template_kwargs:{enable_thinking:false}
   });
+  const finalMessage=finalResult?.choices?.[0]?.message;
+  if(finalMessage?.content) {
+    const reviewed=await verifyModirinoAnswer(env,messages,finalMessage.content);
+    return {...finalResult,choices:[{...finalMessage,content:reviewed}]};
+  }
+  return finalResult;
 }
 
 async function executeModirinoReadTool(env, name, args, actor) {
