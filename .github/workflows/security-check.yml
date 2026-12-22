@@ -1,0 +1,49 @@
+name: Modirino Security Checks
+
+on:
+  push:
+    branches:
+      - "security/**"
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  static-security:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Worker JavaScript
+        run: node --check backend/worker.js
+      - name: Validate Android generator Python
+        run: python -m py_compile scripts/setup-sms-native.py
+      - name: Check security invariants
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          worker = Path("backend/worker.js").read_text()
+          generator = Path("scripts/setup-sms-native.py").read_text()
+          if re.search(r"5022\\s*2915\\s*5113\\s*5526|5022291551135526", worker):
+              raise SystemExit("Payment card number must not be hardcoded in Worker source")
+          if 'android:exported="true"' in generator and "SmsRadarReceiver" in generator:
+              raise SystemExit("SMS receiver must not be exported")
+          if "SmsTokenStore.save" not in generator or "AndroidKeyStore" not in generator:
+              raise SystemExit("SMS device token must use Android Keystore")
+          if "skipped:\"sensitive_sms\"" not in worker:
+              raise SystemExit("Server-side sensitive SMS guard is missing")
+          if Path("google-services.json").exists():
+              raise SystemExit("Local Google services config must not be committed")
+          print("Security invariants OK")
+          PY
