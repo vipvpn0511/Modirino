@@ -2,7 +2,7 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#10100e"><meta name="description" content="مدیرینو؛ مرکز مدیریت پیام‌های تلگرام شخصی و ربات در یک صندوق ورودی امن.">
+  <meta name="theme-color" content="#0b1c32"><meta name="description" content="مدیرینو؛ مرکز مدیریت پیام‌های تلگرام شخصی و ربات در یک صندوق ورودی امن.">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/modirino-icon.svg">
   
@@ -737,6 +737,93 @@ html[data-theme="light"] .empty{background:#f6f9fd!important;color:#60748a!impor
 @media(max-width:760px){.modirino-cute-toast{left:10px;bottom:calc(78px + env(safe-area-inset-bottom));width:calc(100vw - 20px);border-radius:20px}.cute-toast-icon{width:44px;height:44px;flex-basis:44px}}
 @media(prefers-reduced-motion:reduce){.modirino-cute-toast,.modirino-cute-toast.toast-leaving{animation:none}}
 html[data-theme="light"] .modirino-cute-toast{background:linear-gradient(135deg,rgba(33,126,207,.98),rgba(20,68,124,.98));}
+
+/* Telegram-inspired inbox: compact, conversation-first, blue glass */
+:root{--accent:#278cf0;--line:rgba(143,184,235,.17);--muted:#9db2ce;--tg-panel:rgba(12,27,48,.94);--tg-soft:rgba(26,48,76,.72)}
+html,body{background:#071221!important}
+#app{max-width:1600px!important;padding:12px clamp(8px,1.8vw,24px) 18px!important}
+#app>.stats{display:none!important}
+#app>.topbar{margin-bottom:10px!important;padding:10px 14px!important;border-radius:17px!important;background:rgba(9,22,40,.92)!important;border:1px solid var(--line)!important;box-shadow:0 10px 32px #0003,inset 0 1px #fff1!important}
+#app .topbar .brand h1{font-size:18px!important}
+#app .topbar .logo{width:42px!important;height:42px!important}
+#app .workspace{grid-template-columns:minmax(300px,370px) minmax(0,1fr)!important;gap:10px!important;min-height:calc(100dvh - 150px)}
+#app .panel{border-radius:18px!important;background:var(--tg-panel)!important;border:1px solid var(--line)!important;box-shadow:0 12px 35px #0003!important}
+#app .list{min-height:calc(100dvh - 150px)!important;padding:13px!important}
+#app .list>h3{font-size:16px!important;margin:2px 3px 13px!important}
+#app .tabs{display:flex;gap:6px;margin:0 0 10px!important}
+#app .tabs button{border-radius:11px!important;padding:8px 10px!important;background:var(--tg-soft)!important;border:1px solid var(--line)!important;color:#b9cce3!important}
+#app .tabs button.active{background:#1768ad55!important;border-color:#3999ef88!important;color:#9bd2ff!important}
+#app .searchbox{border-radius:12px!important;background:#07172a!important;border:1px solid var(--line)!important}
+#app .filterrow{margin:8px 0 11px!important}
+#app .items{max-height:calc(100dvh - 300px)!important;overflow:auto!important}
+#app .conv{display:flex!important;align-items:center!important;gap:11px!important;width:100%!important;text-align:right!important;padding:11px 10px!important;margin:0 0 4px!important;border:1px solid transparent!important;border-radius:13px!important;background:transparent!important;min-height:72px!important}
+#app .conv:hover,#app .conv.active{background:rgba(33,105,174,.20)!important;border-color:rgba(81,164,237,.25)!important}
+#app .conv-avatar{width:46px;height:46px;flex:0 0 46px;display:grid;place-items:center;border-radius:50%;font-weight:800;font-size:17px;color:#eaf6ff;background:linear-gradient(145deg,#278fd5,#254b87);box-shadow:inset 0 1px #ffffff55}
+#app .conv-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+#app .conv-topline{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0}
+#app .conv-topline b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .conv-time{font-size:9px;color:#8da7c5;white-space:nowrap}
+#app .conv-meta{font-size:10px;color:#8ea8c7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#app .conv-preview{font-size:11px;color:#c0cee0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#app .conv .unread{float:none!important;background:#1686df!important;color:white!important;border-radius:20px!important;padding:2px 7px!important;font-size:9px!important;white-space:nowrap}
+#app .chat{min-height:calc(100dvh - 150px)!important;display:flex!important;flex-direction:column!important}
+#app .chathead{min-height:66px!important;padding:11px 15px!important;background:rgba(16,37,63,.76)!important;gap:10px!important}
+#app .chathead>div{flex:1;min-width:0}
+#app .chathead b{font-size:14px}
+#app .messages{flex:1!important;min-height:0!important;max-height:none!important;padding:20px clamp(12px,3vw,34px)!important;gap:10px!important;background:radial-gradient(ellipse at 50% 0%,rgba(31,96,151,.10),transparent 65%)}
+#app .bubble{max-width:min(76%,680px)!important;border-radius:17px 17px 5px 17px!important;padding:10px 13px!important;background:#143653!important;border:1px solid #3475a055!important;color:#eef7ff!important}
+#app .bubble.out{border-radius:17px 17px 17px 5px!important;background:#125b9a!important;border-color:#4ca7ee66!important}
+#app .bubble time{color:#b4cbe0!important}
+#app .history-tools{padding:7px 12px!important;background:rgba(8,21,38,.68)!important}
+#app .composer{align-items:flex-end!important;padding:10px 12px!important;background:rgba(9,24,43,.96)!important;gap:8px!important}
+#app .reply{border-radius:16px!important;background:#07172a!important;min-height:46px!important}
+#app .chat-back{display:none!important}
+#modirinoBottomNav{margin:9px auto 0!important;max-width:520px!important;border-radius:24px!important;background:rgba(17,42,70,.82)!important;border:1px solid #75b8ef33!important;backdrop-filter:blur(20px)!important}
+#modirinoBottomNav button{border-radius:18px!important}
+#modirinoBottomNav button.active{background:#1768ad55!important;color:#a6d9ff!important}
+#app .foot{display:none!important}
+#app .topbar button{font-size:11px!important}
+#app .topbar #adminsBtn,#app .topbar #notifyBtn,#app .topbar #nativeNotifyBtn,#app .topbar #passkeyBtn{display:none!important}
+#app .topbar #refresh{padding-inline:10px!important}
+html[data-theme="light"] #app>.topbar{background:rgba(247,251,255,.94)!important}
+html[data-theme="light"] #app .panel{background:rgba(250,253,255,.96)!important}
+html[data-theme="light"] #app .searchbox,html[data-theme="light"] #app .reply{background:#f0f6fc!important;color:#19324f!important}
+html[data-theme="light"] #app .conv-preview{color:#526a84!important}
+html[data-theme="light"] #app .conv-meta,html[data-theme="light"] #app .conv-time{color:#7188a2!important}
+html[data-theme="light"] #app .bubble{background:#e2f1ff!important;color:#173b5d!important;border-color:#b7d8f5!important}
+html[data-theme="light"] #app .bubble.out{background:#c9e5ff!important;color:#123d68!important}
+@media(max-width:760px){
+ #app{padding:7px 7px calc(8px + env(safe-area-inset-bottom))!important}
+ #app>.topbar{position:sticky!important;top:0!important;z-index:30!important;padding:8px 10px!important;margin-bottom:8px!important}
+ #app .topbar .brand h1{font-size:16px!important}
+ #app .topbar .logo{width:38px!important;height:38px!important}
+ #app .topbar>div:last-child{gap:5px!important}
+ #app .topbar .status,#app .topbar #refresh{display:none!important}
+ #app .topbar .ai-top-btn,#app .topbar .theme-toggle{padding:8px 10px!important;font-size:10px!important}
+ #app .workspace{display:block!important;min-height:0!important}
+ #app .list{min-height:calc(100dvh - 145px)!important;padding:10px!important}
+ #app .items{max-height:calc(100dvh - 315px)!important}
+ #app .chat{display:none!important;min-height:calc(100dvh - 12px)!important;height:calc(100dvh - 12px)!important;border-radius:0!important}
+ #app .workspace.mobile-chat .list{display:none!important}
+ #app .workspace.mobile-chat .chat{display:flex!important}
+ #app.chat-mode>.topbar,#app.chat-mode>#modirinoBottomNav,#app.chat-mode>.foot{display:none!important}
+ #app.chat-mode{padding:0!important}
+ #app.chat-mode .workspace{margin:0!important;min-height:100dvh!important}
+ #app.chat-mode .chat{height:100dvh!important;min-height:100dvh!important;border:0!important;border-radius:0!important}
+ #app .chathead{position:sticky;top:0;z-index:5;min-height:60px!important;padding:8px 10px!important}
+ #app .chathead .chat-back{display:inline-flex!important;align-items:center!important}
+ #app .messages{padding:12px 10px!important;min-height:0!important;max-height:none!important;flex:1!important;overflow:auto!important}
+ #app .bubble{max-width:90%!important;font-size:13px!important}
+ #app .history-tools{padding:5px 9px!important}
+ #app .history-tools input{padding:8px 10px!important}
+ #app .composer{position:sticky;bottom:0;z-index:5;padding:8px 9px calc(8px + env(safe-area-inset-bottom))!important;flex-wrap:nowrap!important}
+ #app .composer .reply{flex:1 1 auto!important;order:0!important;max-height:100px!important}
+ #app .composer .btn{flex:0 0 auto!important;order:0!important}
+ #app .composer .mini-btn{order:0!important}
+ #app .composer .reply-context{flex:1 1 100%!important}
+ #modirinoBottomNav{width:calc(100% - 18px)!important;margin:8px auto calc(7px + env(safe-area-inset-bottom))!important}
+}
+@media(prefers-reduced-motion:no-preference){#app .conv{transition:background .16s,border-color .16s,transform .16s}#app .conv:active{transform:scale(.995)}}
 </style>
   <link rel="stylesheet" href="./assets/modirino-refresh.css?v=1">
 </head>
@@ -1148,6 +1235,30 @@ el("aiSend").addEventListener("click",aiSend);
 el("aiInput").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();aiSend()}});
 el("aiClear").addEventListener("click",function(){aiHistory=[];el("aiLog").innerHTML="";aiBubble("گفتگوی تازه شروع شد. چطور کمک کنم؟","bot")});
 el("aiModes").querySelectorAll("button").forEach(function(b){b.addEventListener("click",function(){aiMode=b.dataset.mode;el("aiModes").querySelectorAll("button").forEach(function(x){x.classList.toggle("active",x===b)});el("aiInput").placeholder=aiMode==="classify"?"متن پیام مشتری را برای تحلیل وارد کن…":aiMode==="reply"?"پیام مشتری را وارد کن تا پاسخ پیشنهادی بسازم…":aiMode==="summary"?"اطلاعات یا فعالیت‌ها را برای گزارش وارد کن…":"پیام یا درخواستت را اینجا بنویس…";})});
+
+
+/* Telegram-style conversation rows, using the existing live API data */
+var modirinoOriginalRenderList=renderList;
+renderList=function(){
+ modirinoOriginalRenderList();
+ var box=el("items");
+ Array.prototype.forEach.call(box.querySelectorAll(".conv"),function(button,index){
+  var c=list[index];if(!c)return;
+  var unread=button.querySelector(".unread");
+  var title=String(c.title||c.username||c.peer_id||"گفتگو");
+  var avatar=document.createElement("span");avatar.className="conv-avatar";avatar.textContent=title.trim().charAt(0)||"؟";
+  var copy=document.createElement("span");copy.className="conv-copy";
+  var top=document.createElement("span");top.className="conv-topline";
+  var name=document.createElement("b");name.textContent=title;
+  var stamp=document.createElement("time");stamp.className="conv-time";stamp.textContent=prettyDate(c.last_message_at||c.last_message_sent_at||c.updated_at||c.created_at);
+  top.append(name,stamp);if(unread)top.appendChild(unread);
+  var meta=document.createElement("small");meta.className="conv-meta";meta.textContent=c.username?"@"+c.username:"شناسه "+String(c.peer_id||"");
+  var preview=document.createElement("span");preview.className="conv-preview";
+  var body=c.last_message_text||c.last_message_body||c.last_text||c.last_message||"برای مشاهده گفت‌وگو لمس کن";
+  preview.textContent=(c.last_message_direction==="out"?"شما: ":"")+String(body);
+  copy.append(top,meta,preview);button.replaceChildren(avatar,copy);
+ });
+};
 
 installSettingsPanel();
 installKeywordRadar();
