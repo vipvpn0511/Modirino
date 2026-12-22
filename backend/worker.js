@@ -1146,7 +1146,11 @@ async function runModirinoAgent(env, initialMessages, actor) {
     });
     const assistantMessage = result?.choices?.[0]?.message;
     const calls = Array.isArray(assistantMessage?.tool_calls) ? assistantMessage.tool_calls : [];
-    if (!calls.length) {\n      const draft=String(assistantMessage?.content||"");\n      const reviewed=await verifyModirinoAnswer(env,messages,draft);\n      return {...result,choices:[{...assistantMessage,content:reviewed}]};\n    }
+    if (!calls.length) {
+      const draft=String(assistantMessage?.content||"");
+      const reviewed=await verifyModirinoAnswer(env,messages,draft);
+      return {...result,choices:[{...assistantMessage,content:reviewed}]};
+    }
     messages.push({
       role:"assistant",
       content: assistantMessage.content ?? null,
