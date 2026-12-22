@@ -1186,7 +1186,7 @@ async function executeModirinoReadTool(env, name, args) {
     const details=String(args.details||"").trim().slice(0,500);
     const dueAt=String(args.due_at||"").trim().slice(0,40);
     if(title.length<2) return {ok:false,error:"invalid_title"};
-    if(dueAt && !/^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2})?(?:Z|[+-]\\d{2}:?\\d{2})?)?$/.test(dueAt)) return {ok:false,error:"invalid_due_at"};
+    if(dueAt && !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(dueAt)) return {ok:false,error:"invalid_due_at"};
     const taskId=id();
     await env.DB.prepare("INSERT INTO owner_ai_tasks(id,title,details,due_at,status,created_by) VALUES(?,?,?,?,'open',?)").bind(taskId,title,details,dueAt||null,actor.id).run();
     return {ok:true,task:{id:taskId,title,details,due_at:dueAt||null,status:"open"}};
