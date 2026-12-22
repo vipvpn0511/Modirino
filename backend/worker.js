@@ -404,9 +404,6 @@ export default {
                 await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.send_failed",conversationId,{http_status:sent.status,description:sentData.description||""});
               }
             } else {
-                await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.send_failed",conversationId,{http_status:sent.status});
-              }
-            } else {
               await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.reply_draft_only",conversationId,{source_message_id:externalId,auto_reply_enabled:Boolean(autoReplySettings?.auto_reply_enabled),priority:supportIntent.priority,needs_human:supportIntent.needs_human});
             }
           } catch(aiError) {
