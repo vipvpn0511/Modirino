@@ -387,7 +387,7 @@ export default {
               const cardRequested=isCardNumberRequest(message.text);
               const telegramMethod=cardRequested?"sendPhoto":"sendMessage";
               const telegramPayload=cardRequested
-                ?{chat_id:peerId,photo:PAYMENT_CARD_IMAGE}
+                ?{chat_id:peerId,photo:PAYMENT_CARD_IMAGE,caption:"شماره کارت: 5022 2915 5113 5526\nبه نام: علی خزیمه\nلطفاً واریز کردید اطلاع بدین."}
                 :{chat_id:peerId,text:supportIntent.reply};
               const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+telegramMethod,{
                 method:"POST",headers:{"content-type":"application/json"},
