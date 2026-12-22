@@ -46,9 +46,20 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ADMIN_API_KEY: ${{ secrets.ADMIN_API_KEY }}
+          PAYMENT_CARD_NUMBER: ${{ secrets.PAYMENT_CARD_NUMBER }}
         run: |
           if [ -z "$ADMIN_API_KEY" ]; then
             echo "GitHub Actions secret ADMIN_API_KEY is missing."
             exit 1
           fi
           printf '%s' "$ADMIN_API_KEY" | npx --yes wrangler@4 secret put ADMIN_API_KEY --config backend/wrangler.toml
+          if [ -n "$PAYMENT_CARD_NUMBER" ]; then
+            if ! printf '%s' "$PAYMENT_CARD_NUMBER" | grep -Eq '^[0-9]{16}
+; then
+              echo "PAYMENT_CARD_NUMBER must contain exactly 16 digits."
+              exit 1
+            fi
+            printf '%s' "$PAYMENT_CARD_NUMBER" | npx --yes wrangler@4 secret put PAYMENT_CARD_NUMBER --config backend/wrangler.toml
+          else
+            echo "PAYMENT_CARD_NUMBER is not set; payment-card replies remain disabled until configured."
+          fi
