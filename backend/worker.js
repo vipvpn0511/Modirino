@@ -384,17 +384,26 @@ export default {
             }
             const autoReplySettings=await env.DB.prepare("SELECT auto_reply_enabled FROM ai_settings WHERE id=1").first();
             if((isCardNumberRequest(message.text) || autoReplySettings?.auto_reply_enabled) && !supportIntent.needs_human && supportIntent.priority==="normal") {
-              const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
+              const cardRequested=isCardNumberRequest(message.text);
+              const telegramMethod=cardRequested?"sendPhoto":"sendMessage";
+              const telegramPayload=cardRequested
+                ?{chat_id:peerId,photo:PAYMENT_CARD_IMAGE}
+                :{chat_id:peerId,text:supportIntent.reply};
+              const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+telegramMethod,{
                 method:"POST",headers:{"content-type":"application/json"},
-                body:JSON.stringify({chat_id:peerId,text:supportIntent.reply})
+                body:JSON.stringify(telegramPayload)
               });
               const sentData=await sent.json().catch(()=>({}));
               if(sent.ok && sentData.ok) {
                 const replyMessage=sentData.result||{};
+                const savedReply=cardRequested?"🖼 تصویر کارت بانک پاسارگاد · "+PAYMENT_CARD_NUMBER:supportIntent.reply;
                 await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'out',?,?,?)")
-                  .bind(id(),conversationId,"ai-"+String(replyMessage.message_id||externalId),"مدیرینو · هوش مصنوعی",supportIntent.reply,new Date((replyMessage.date||Math.floor(Date.now()/1000))*1000).toISOString()).run();
-                await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.auto_reply",conversationId,{source_message_id:externalId,model:"@cf/zai-org/glm-4.7-flash",category:supportIntent.category,priority:supportIntent.priority,needs_human:supportIntent.needs_human});
+                  .bind(id(),conversationId,"ai-"+String(replyMessage.message_id||externalId),"مدیرینو · هوش مصنوعی",savedReply,new Date((replyMessage.date||Math.floor(Date.now()/1000))*1000).toISOString()).run();
+                await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.auto_reply",conversationId,{source_message_id:externalId,model:"@cf/zai-org/glm-4.7-flash",category:supportIntent.category,priority:supportIntent.priority,needs_human:supportIntent.needs_human,media:cardRequested?"photo":null});
               } else {
+                await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.send_failed",conversationId,{http_status:sent.status,description:sentData.description||""});
+              }
+            } else {
                 await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.send_failed",conversationId,{http_status:sent.status});
               }
             } else {
@@ -508,7 +517,7 @@ export default {
       await env.DB.prepare("UPDATE sms_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE token_hash=?").bind(tokenHash).run();
       let smsReply="";
       if(inserted.meta?.changes) {
-        if(cardRequest) smsReply=PAYMENT_CARD_REPLY;
+        if(cardRequest) smsReply="بانک پاسارگاد: "+PAYMENT_CARD_NUMBER;
         const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
         await sendPushyToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+words.join("، ")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId},device.admin_id);
         await audit(env,{id:"system",label:"رادار پیامک"},"sms.keyword.match",smsId,{sender,keywords:words,category});
@@ -1032,7 +1041,7 @@ async function sendPushToAll(env,payload) {
 
 const PAYMENT_CARD_NUMBER = "5022291551135526";
 const PAYMENT_CARD_IMAGE = "https://vipvpn0511.github.io/Modirino/assets/pasargad-payment-card.svg";
-const PAYMENT_CARD_REPLY = "💳 کارت پرداخت بانک پاسارگاد\n\n5022 2915 5113 5526\n\nلطفاً پس از واریز، اطلاع دهید.\nبا تشکر از همراهی شما 🌷\n\nمشاهده طرح کارت: " + PAYMENT_CARD_IMAGE;
+const PAYMENT_CARD_REPLY = "5022 2915 5113 5526";
 function isCardNumberRequest(value) {
   const text = normalizeKeyword(value).replace(/[؟?!،,.؛:]/g," ");
   const asksCard = /(شماره کارت|کارت بانک|کارت پرداخت|کارت رو بده|کارتو بده|کارت میدی|کارت دارید|کارت دارین|شماره حساب|اطلاعات واریز|کجا واریز|برای واریز|کارت پاسارگاد)/.test(text);
