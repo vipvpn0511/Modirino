@@ -57,7 +57,6 @@ export default {
     if (url.pathname === "/api/ai/assistant" && request.method === "POST") {
       const actor = await authenticate(request, env);
       if (!actor) return respond({ ok: false, error: "unauthorized" }, 401);
-      if (!env.AI) return respond({ ok: false, error: "ai_binding_not_configured" }, 503);
       const data = await safeJson(request);
       if (!data) return respond({ ok: false, error: "invalid_json" }, 400);
       const mode = String(data.mode || "chat");
@@ -68,6 +67,7 @@ export default {
         await audit(env, actor, "ai.payment_card.reply", "assistant", { source: "fixed_payment_information" });
         return respond({ ok: true, mode, answer: PAYMENT_CARD_REPLY, payment_card: { number: PAYMENT_CARD_NUMBER, image: PAYMENT_CARD_IMAGE } });
       }
+      if (!env.AI) return respond({ ok: false, error: "ai_binding_not_configured" }, 503);
       const history = Array.isArray(data.history) ? data.history.slice(-8).filter(x => ["user", "assistant"].includes(x?.role) && typeof x?.content === "string").map(x => ({ role: x.role, content: x.content.slice(0, 1800) })) : [];
       const instructions = {
         chat: "تو دستیار فارسی مدیرینو هستی. فقط بر اساس اطلاعات ارائه‌شده پاسخ بده. اگر اطلاعات کافی نیست، سؤال روشن بپرس. هیچ اقدام واقعی، ارسال پیام یا تغییر داده‌ای انجام نمی‌دهی.",
