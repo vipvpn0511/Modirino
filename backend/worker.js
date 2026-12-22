@@ -1134,8 +1134,8 @@ async function executeModirinoReadTool(env, name, args) {
   if (name === "search_customers") {
     const q=String(args.query||"").trim().slice(0,80);
     if(q.length<2) return {ok:false,error:"query_too_short"};
-    const pattern="%"+q.replace(/[\\%_]/g,"\\async function safeJson(request)")+"%";
-    const rows=await env.DB.prepare("SELECT c.id,c.title,c.source,c.peer_id,c.username,c.last_message_at,COALESCE(p.phone,'') AS phone,COALESCE(p.service_plan,'') AS service_plan,COALESCE(p.status,'') AS status FROM conversations c LEFT JOIN customer_profiles p ON p.conversation_id=c.id WHERE c.title LIKE ? ESCAPE '\\' OR c.username LIKE ? ESCAPE '\\' OR c.peer_id LIKE ? ESCAPE '\\' OR p.phone LIKE ? ESCAPE '\\' ORDER BY c.last_message_at DESC LIMIT 8").bind(pattern,pattern,pattern,pattern).all();
+    const pattern="%"+q+"%";
+    const rows=await env.DB.prepare("SELECT c.id,c.title,c.source,c.peer_id,c.username,c.last_message_at,COALESCE(p.phone,'') AS phone,COALESCE(p.service_plan,'') AS service_plan,COALESCE(p.status,'') AS status FROM conversations c LEFT JOIN customer_profiles p ON p.conversation_id=c.id WHERE c.title LIKE ? OR c.username LIKE ? OR c.peer_id LIKE ? OR p.phone LIKE ? ORDER BY c.last_message_at DESC LIMIT 8").bind(pattern,pattern,pattern,pattern).all();
     return {ok:true,customers:rows.results||[]};
   }
   if (name === "get_pending_orders") {
