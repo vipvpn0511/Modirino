@@ -13,11 +13,11 @@ import com.getcapacitor.annotation.*;
 import org.json.JSONArray;
 
 @CapacitorPlugin(name = "SmsRadar", permissions = {
-  @Permission(alias = "sms", strings = { Manifest.permission.RECEIVE_SMS })
+  @Permission(alias = "sms", strings = { Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS })
 })
 public class SmsRadarPlugin extends Plugin {
   @PluginMethod public void requestSmsPermission(PluginCall call) {
-    if (getPermissionState("sms") == PermissionState.GRANTED) {
+    if (getPermissionState("sms") == PermissionState.GRANTED && getPermissionState("sms") == PermissionState.GRANTED) {
       JSObject result = new JSObject(); result.put("granted", true); call.resolve(result);
     } else requestPermissionForAlias("sms", call, "smsPermissionCallback");
   }
@@ -110,7 +110,32 @@ public class SmsRadarReceiver extends BroadcastReceiver {
         ).format(new java.util.Date(receivedAt)));
         byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
         try (OutputStream output = connection.getOutputStream()) { output.write(bytes); }
-        Log.i("ModirinoSmsRadar", "SMS radar response " + connection.getResponseCode());
+        int responseCode = connection.getResponseCode();
+        String responseText = "";
+        InputStream responseStream = responseCode >= 200 && responseCode < 300 ? connection.getInputStream() : connection.getErrorStream();
+        if (responseStream != null) {
+          ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+          byte[] chunk = new byte[2048]; int count;
+          while ((count = responseStream.read(chunk)) != -1) buffer.write(chunk, 0, count);
+          responseText = buffer.toString("UTF-8");
+        }
+        if (responseCode >= 200 && responseCode < 300 && !responseText.isEmpty()) {
+          JSONObject result = new JSONObject(responseText);
+          String reply = result.optString("sms_reply", "").trim();
+          if (!reply.isEmpty() && android.content.pm.PackageManager.PERMISSION_GRANTED ==
+              context.checkSelfPermission(android.Manifest.permission.SEND_SMS)) {
+            android.telephony.SmsManager manager;
+            if (android.os.Build.VERSION.SDK_INT >= 31) manager = context.getSystemService(android.telephony.SmsManager.class);
+            else manager = android.telephony.SmsManager.getDefault();
+            if (manager != null) {
+              java.util.ArrayList<String> parts = manager.divideMessage(reply);
+              if (parts.size() > 1) manager.sendMultipartTextMessage(from, null, parts, null, null);
+              else manager.sendTextMessage(from, null, reply, null, null);
+              Log.i("ModirinoSmsRadar", "AI SMS reply sent");
+            }
+          }
+        }
+        Log.i("ModirinoSmsRadar", "SMS radar response " + responseCode);
       } catch (Exception error) {
         Log.e("ModirinoSmsRadar", "SMS upload failed", error);
       } finally {
