@@ -61,7 +61,3 @@ jobs:
           else
             echo "Payment card secret is not configured; card replies are disabled."
           fi
-            printf '%s' "$PAYMENT_CARD_NUMBER" | npx --yes wrangler@4 secret put PAYMENT_CARD_NUMBER --config backend/wrangler.toml
-          else
-            echo "PAYMENT_CARD_NUMBER is not set; payment-card replies remain disabled until configured."
-          fi
