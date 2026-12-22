@@ -86,7 +86,7 @@ jobs:
           from pathlib import Path
           import re
           main = next(Path("android/app/src/main").rglob("MainActivity.java"))
-          package = re.search(r"package\\s+([\\w.]+);", main.read_text()).group(1)
+          package = re.search(r"package\s+([\w.]+);", main.read_text()).group(1)
           base = main.parent
           app_class = base / "ModirinoApplication.java"
           app_class.write_text(f"""package {package};
@@ -110,8 +110,8 @@ jobs:
           ]
           for permission in permissions:
             if permission not in xml:
-              xml = xml.replace("<application", f'<uses-permission android:name="{permission}" />\\n    <application', 1)
-          app_match = re.search(r"<application\\b([^>]*)>", xml)
+              xml = xml.replace("<application", f'<uses-permission android:name="{permission}" />\n    <application', 1)
+          app_match = re.search(r"<application\b([^>]*)>", xml)
           if not app_match:
             raise SystemExit("Android application manifest element missing")
           attrs = app_match.group(1)
@@ -120,7 +120,7 @@ jobs:
           else:
             attrs += ' android:name=".ModirinoApplication"'
           xml = xml[:app_match.start(1)] + attrs + xml[app_match.end(1):]
-          service = re.search(r'<service\\b[^>]*android:name="me\\.pushy\\.sdk\\.services\\.PushySocketService"[^>]*/?>', xml)
+          service = re.search(r'<service\b[^>]*android:name="me\.pushy\.sdk\.services\.PushySocketService"[^>]*/?>', xml)
           if service:
             tag = service.group(0)
             if "android:foregroundServiceType=" not in tag:
@@ -129,7 +129,7 @@ jobs:
               tag = tag[:-2] + ' android:stopWithTask="false" />'
             xml = xml[:service.start()] + tag + xml[service.end():]
           else:
-            xml = xml.replace("</application>", '<service android:name="me.pushy.sdk.services.PushySocketService" android:exported="false" android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />\\n    </application>')
+            xml = xml.replace("</application>", '<service android:name="me.pushy.sdk.services.PushySocketService" android:exported="false" android:foregroundServiceType="remoteMessaging" android:stopWithTask="false" />\n    </application>')
           manifest.write_text(xml)
           receiver = base / "PushReceiver.java"
           icon_dir = Path("android/app/src/main/res/drawable")
@@ -193,9 +193,9 @@ jobs:
           }}
           """)
           if 'android:name=".PushReceiver"' not in xml:
-            xml = xml.replace("</application>", '<receiver android:name=".PushReceiver" android:enabled="true" android:exported="false"><intent-filter><action android:name="pushy.me" /></intent-filter></receiver>\\n    </application>')
+            xml = xml.replace("</application>", '<receiver android:name=".PushReceiver" android:enabled="true" android:exported="false"><intent-filter><action android:name="pushy.me" /></intent-filter></receiver>\n    </application>')
           if 'me.pushy.sdk.notification.icon' not in xml:
-            xml = xml.replace("</application>", '<meta-data android:name="me.pushy.sdk.notification.icon" android:resource="@drawable/ic_modirino_notification" />\\n    </application>')
+            xml = xml.replace("</application>", '<meta-data android:name="me.pushy.sdk.notification.icon" android:resource="@drawable/ic_modirino_notification" />\n    </application>')
           manifest.write_text(xml)
           PY
 
