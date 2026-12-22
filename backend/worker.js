@@ -1091,7 +1091,7 @@ function isSensitiveSms(sender,body) {
   if (/^\+?\d{3,8}$/.test(from)) return true;
   if (/(بانک|bank|pasargad|mellat|saman|melli|tejarat|saderat|sepah|parsian|ayandeh|refah)/i.test(from)) return true;
   if (/(رمز پویا|رمز یکبار مصرف|رمز یکبارمصرف|رمز دوم|رمز ورود|کد تایید|کد تأیید|کد ورود|کد اعتبارسنجی|otp|one time password|verification code)/i.test(text)) return true;
-  if (/(برداشت|واریز|انتقال وجه|تراکنش|مانده حساب|موجودی حساب|خرید با کارت|پرداخت موفق|رمز اینترنت بانک|همراه بانک)/i.test(text)) return true;
+  if (/(برداشت از حساب|واریز موفق|واریز به حساب|انتقال وجه انجام|تراکنش.{0,30}(موفق|ناموفق)|مانده حساب|موجودی حساب|خرید با کارت|پرداخت موفق|رمز اینترنت بانک|همراه بانک)/i.test(text)) return true;
   return false;
 }
 function isCardNumberRequest(value) {
