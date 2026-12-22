@@ -9,6 +9,9 @@ const WEBHOOK_URL = "https://modirino-api.aliboysad2021.workers.dev/api/telegram
 // Login startup regression fix: keep API authentication on the configured ADMIN_API_KEY.
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(processDueOwnerTasks(env));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if(env.DB) await ensureSchema(env);
@@ -836,6 +839,14 @@ export default {
       } catch { return respond({ok:false,error:"telegram_or_storage_unavailable"},502); }
     }
 
+    if (url.pathname === "/api/admin/tasks/run-due" && request.method === "POST") {
+      const actor=await authenticate(request,env);
+      if(!actor || actor.id!=="legacy-owner" && actor.role!=="owner") return respond({ok:false,error:"owner_required"},403);
+      const result=await processDueOwnerTasks(env);
+      await audit(env,actor,"tasks.reminders.manual_run","owner_ai_tasks",result);
+      return respond({ok:true,...result});
+    }
+
     return respond({ ok: false, error: "not_found" }, 404);
   }
 };
@@ -938,12 +949,14 @@ async function fcmAccessToken(service) {
   if(!response.ok||!data.access_token) throw new Error("fcm_oauth_failed:"+String(data.error_description||data.error||response.status).slice(0,160));
   return data.access_token;
 }
-async function sendFcmToAll(env,payload) {
+async function sendFcmToAll(env,payload,adminId=null) {
   if(!env.FCM_SERVICE_ACCOUNT_JSON) return {configured:false,attempted:0,sent:0,failed:0};
   let service;
   try { service=JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON); } catch { throw new Error("fcm_service_account_json_invalid"); }
   if(!service.project_id||!service.client_email||!service.private_key) throw new Error("fcm_service_account_fields_missing");
-  const {results}=await env.DB.prepare("SELECT token FROM fcm_devices LIMIT 500").all();
+  const {results}=adminId
+    ? await env.DB.prepare("SELECT token FROM fcm_devices WHERE admin_id=? LIMIT 50").bind(adminId).all()
+    : await env.DB.prepare("SELECT token FROM fcm_devices LIMIT 500").all();
   const report={configured:true,attempted:(results||[]).length,sent:0,failed:0,removed:0};
   if(!results?.length) return report;
   const accessToken=await fcmAccessToken(service);
@@ -1193,7 +1206,7 @@ async function executeModirinoReadTool(env, name, args) {
   }
   if (name === "list_followup_tasks") {
     const limit=Math.max(1,Math.min(20,Number(args.limit)||10));
-    const rows=await env.DB.prepare("SELECT id,title,details,due_at,status,created_at FROM owner_ai_tasks WHERE status='open' ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END,due_at ASC,created_at DESC LIMIT ?").bind(limit).all();
+    const rows=await env.DB.prepare("SELECT id,title,details,due_at,status,created_at,reminder_sent_at FROM owner_ai_tasks WHERE status='open' ORDER BY CASE WHEN due_at IS NULL THEN 1 ELSE 0 END,due_at ASC,created_at DESC LIMIT ?").bind(limit).all();
     return {ok:true,tasks:rows.results||[]};
   }
   if (name === "complete_followup_task") {
@@ -1204,6 +1217,35 @@ async function executeModirinoReadTool(env, name, args) {
   return {ok:false,error:"tool_not_allowed"};
 }
 
+async function processDueOwnerTasks(env) {
+  if(!env.DB) return {checked:0,notified:0,failed:0,skipped:true};
+  const {results}=await env.DB.prepare("SELECT id,title,details,due_at FROM owner_ai_tasks WHERE status='open' AND due_at IS NOT NULL AND reminder_sent_at IS NULL AND julianday(due_at)<=julianday('now') ORDER BY due_at ASC LIMIT 25").all();
+  const report={checked:(results||[]).length,notified:0,failed:0};
+  for(const task of results||[]) {
+    const claim=await env.DB.prepare("UPDATE owner_ai_tasks SET reminder_sent_at=CURRENT_TIMESTAMP WHERE id=? AND status='open' AND reminder_sent_at IS NULL").bind(task.id).run();
+    if(Number(claim?.meta?.changes||0)!==1) continue;
+    const payload={title:"⏰ یادآوری مدیرینو",body:String(task.title||"وظیفه سررسیدشده").slice(0,180)+(task.details?" · "+String(task.details).slice(0,80):""),url:"https://vipvpn0511.github.io/Modirino/?section=assistant",tag:"modirino-task-"+task.id};
+    try {
+      const transports=[];
+      if(env.PUSHY_SECRET_API_KEY) transports.push(await sendPushyToAll(env,payload,"legacy-owner"));
+      if(env.FCM_SERVICE_ACCOUNT_JSON) transports.push(await sendFcmToAll(env,payload,"legacy-owner"));
+      const delivered=transports.some(x=>Number(x?.sent||0)>0);
+      if(delivered) {
+        report.notified++;
+        await audit(env,{id:"system",label:"مدیرینو"},"tasks.reminder.sent",task.id,{due_at:task.due_at,transports});
+      } else {
+        report.failed++;
+        await env.DB.prepare("UPDATE owner_ai_tasks SET reminder_sent_at=NULL WHERE id=?").bind(task.id).run();
+        await audit(env,{id:"system",label:"مدیرینو"},"tasks.reminder.failed",task.id,{due_at:task.due_at,transports});
+      }
+    } catch(error) {
+      report.failed++;
+      await env.DB.prepare("UPDATE owner_ai_tasks SET reminder_sent_at=NULL WHERE id=?").bind(task.id).run();
+      await audit(env,{id:"system",label:"مدیرینو"},"tasks.reminder.failed",task.id,{error:String(error?.message||error).slice(0,180)});
+    }
+  }
+  return report;
+}
 async function safeJson(request) { try { return await request.json(); } catch { return null; } }
 
 let schemaReady;
@@ -1229,6 +1271,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_alerts (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS owner_ai_memory(memory_key TEXT PRIMARY KEY,memory_value TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS owner_ai_tasks(id TEXT PRIMARY KEY,title TEXT NOT NULL,details TEXT NOT NULL DEFAULT '',due_at TEXT,status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open','done')),created_by TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,completed_at TEXT)").run();
+    try { await env.DB.prepare("ALTER TABLE owner_ai_tasks ADD COLUMN reminder_sent_at TEXT").run(); } catch {}
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_owner_ai_tasks_status_due ON owner_ai_tasks(status,due_at)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_profiles (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,phone TEXT NOT NULL DEFAULT '',service_plan TEXT NOT NULL DEFAULT '',amount INTEGER NOT NULL DEFAULT 0,paid_amount INTEGER NOT NULL DEFAULT 0,expires_at TEXT,status TEXT NOT NULL DEFAULT 'active',tags TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_settings (id INTEGER PRIMARY KEY CHECK(id=1),auto_reply_enabled INTEGER NOT NULL DEFAULT 0,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
