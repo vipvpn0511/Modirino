@@ -10,3 +10,6 @@ dist/
 build/
 *.session
 *.session-journal
+
+# Local Firebase/Google service configuration; never commit project-specific credentials
+google-services.json
