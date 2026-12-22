@@ -1,5 +1,8 @@
 name: Deploy Modirino API
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
