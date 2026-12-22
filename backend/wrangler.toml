@@ -10,5 +10,8 @@ database_id = "d983fcce-e8e0-44de-96d3-35602f56ace7"
 [ai]
 binding = "AI"
 
+[triggers]
+crons = ["* * * * *"]
+
 [vars]
 ALLOWED_ORIGIN = "https://vipvpn0511.github.io"
