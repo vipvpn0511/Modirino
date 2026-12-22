@@ -782,7 +782,7 @@ async function setupSmsRadar(){
  var permission=await bridge.requestSmsPermission();
  if(!permission||!permission.granted)throw Error("مجوز دریافت پیامک داده نشد.");
  var radar=await call("/api/keyword-rules");
- var words=(radar.rules||[]).filter(function(x){return x.enabled}).map(function(x){return x.keyword});
+ var words=(radar.rules||[]).filter(function(x){return x.enabled}).map(function(x){return x.keyword});["شماره کارت","کارت پرداخت","کارت پاسارگاد"].forEach(function(word){if(!words.some(function(x){return String(x).trim()===word}))words.push(word)});
  await bridge.saveSmsRadarKeywords(words);
  var deviceToken=await bridge.getSmsDeviceToken();if(!deviceToken){var device=await call("/api/sms/device/register","POST",{device_label:"گوشی مدیر"});deviceToken=device.device_token;await bridge.saveSmsDeviceToken(deviceToken);}
  return true;
