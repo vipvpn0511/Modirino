@@ -341,7 +341,7 @@ export default {
               "اگر فقط لینک خواست، پاسخ را کوتاه بده و لینک دانلود را برجسته و کامل ارسال کن. اگر درباره امکانات پرسید، معرفی خلاصه سارونت و لینک دانلود را با هم بفرست. این لینک مربوط به برنامه سارونت است و نباید آن را لینک دانلود مدیرینو معرفی کنی.",
               "قیمت‌های قطعی: یک‌ماهه ۲۰۰٬۰۰۰ تومان، دوماهه ۴۰۰٬۰۰۰ تومان، سه‌ماهه ۶۰۰٬۰۰۰ تومان.",
               "برای خرید یا تمدید، مشتری را به دکمه‌های خرید اشتراک و تمدید اشتراک راهنمایی کن؛ سفارش فقط با انتخاب پلن ثبت می‌شود و وضعیت آن در صف بررسی است.",
-              "اطلاعات کارت فقط در پاسخ به پرسش درباره پرداخت: 5022291551135526، به نام علی خزیمه.",
+              "اطلاعات کارت فقط در پاسخ به درخواست شماره کارت یا پرداخت ارائه شود؛ شماره کارت را از داده ثابت سرور بردار و هرگز نام صاحب کارت را حدس نزن.",
               "هرگز ادعا نکن پرداخت تأیید یا اشتراک فعال شده است. وضعیت و مشخصات اشتراک را اگر در سابقه گفتگو نیست حدس نزن.",
               "اگر رسید ارسال شده، فقط دریافت رسید را اعلام کن؛ تأیید پرداخت را به مدیر واگذار کن.",
               "اگر مشکل فنی پیچیده، شکایت، درخواست بازپرداخت، ابهام در پرداخت، تهدید امنیتی یا اطلاعات ناکافی وجود دارد، needs_human=true و priority=high یا urgent قرار بده و در reply بگو درخواست برای بررسی مدیر ثبت شد؛ زمان قطعی وعده نده.",
@@ -506,8 +506,9 @@ export default {
       const smsId=id();
       const inserted=await env.DB.prepare("INSERT OR IGNORE INTO sms_messages(id,fingerprint,sender,body,matched_keywords,category,received_at) VALUES(?,?,?,?,?,?,?)").bind(smsId,fingerprint,sender,body,JSON.stringify(words),category,receivedAt).run();
       await env.DB.prepare("UPDATE sms_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE token_hash=?").bind(tokenHash).run();
-      let smsReply=cardRequest?PAYMENT_CARD_REPLY:"";
+      let smsReply="";
       if(inserted.meta?.changes) {
+        if(cardRequest) smsReply=PAYMENT_CARD_REPLY;
         const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
         await sendPushyToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+words.join("، ")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId},device.admin_id);
         await audit(env,{id:"system",label:"رادار پیامک"},"sms.keyword.match",smsId,{sender,keywords:words,category});
