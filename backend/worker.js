@@ -21,6 +21,22 @@ export default {
       return new Response(`<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیرینو | راه‌اندازی تلگرام</title><style>body{margin:0;background:#101014;color:#f5f1e8;font:16px sans-serif;display:grid;place-items:center;min-height:100vh}.card{width:min(90%,420px);box-sizing:border-box;padding:26px;border:1px solid #6d5930;border-radius:22px;background:#1b1a1b}h2{color:#e6c477}input,button{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;margin:9px 0;font-size:15px}input{background:#101014;border:1px solid #555;color:white}button{background:#d6b66c;border:0;font-weight:bold}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#bce6c5}</style><main class="card"><h2>مدیرینو | اتصال ربات</h2><p>کلید مدیریتی را وارد کن تا Webhook ربات ثبت شود. کلید فقط برای همین درخواست استفاده می‌شود و ذخیره نمی‌شود.</p><input id="key" type="password" autocomplete="off" placeholder="ADMIN_API_KEY"><button id="set">ثبت اتصال ربات</button><button id="check">بررسی وضعیت اتصال</button><pre id="out">آماده</pre><script>const out=document.getElementById('out'),key=document.getElementById('key');async function call(path,method){if(!key.value){out.textContent='ابتدا کلید مدیریتی را وارد کن.';return}out.textContent='در حال بررسی...';try{const r=await fetch(path,{method,headers:{'Authorization':'Bearer '+key.value}});const d=await r.json();out.textContent=JSON.stringify(d,null,2)}catch(e){out.textContent='خطا در ارتباط با سرور'}}document.getElementById('set').onclick=()=>call('/api/admin/telegram/set-webhook','POST');document.getElementById('check').onclick=()=>call('/api/admin/telegram/webhook-info','GET');</script></main></html>`, {headers:{"content-type":"text/html; charset=utf-8","cache-control":"no-store"}});
     }
 
+    if (url.pathname === "/api/ai/auto-reply-settings" && request.method === "GET") {
+      const actor=await authenticate(request,env);
+      if(!actor) return respond({ok:false,error:"unauthorized"},401);
+      const settings=await env.DB.prepare("SELECT auto_reply_enabled FROM ai_settings WHERE id=1").first();
+      return respond({ok:true,enabled:Boolean(settings?.auto_reply_enabled)});
+    }
+    if (url.pathname === "/api/ai/auto-reply-settings" && request.method === "POST") {
+      const actor=await authenticate(request,env);
+      if(!actor || actor.id!=="legacy-owner" && actor.role!=="owner") return respond({ok:false,error:"owner_required"},403);
+      const data=await safeJson(request);
+      if(typeof data?.enabled!=="boolean") return respond({ok:false,error:"invalid_request"},400);
+      await env.DB.prepare("UPDATE ai_settings SET auto_reply_enabled=?,updated_at=CURRENT_TIMESTAMP WHERE id=1").bind(data.enabled?1:0).run();
+      await audit(env,actor,"ai.auto_reply.settings","global",{enabled:data.enabled});
+      return respond({ok:true,enabled:data.enabled});
+    }
+
     // Authenticated AI assistant: chat, customer classification, reply drafting, and summaries.
     if (url.pathname === "/api/ai/assistant" && request.method === "POST") {
       const actor = await authenticate(request, env);
@@ -343,18 +359,23 @@ export default {
               :"ممنون از پیامتون. لطفاً کمی بیشتر توضیح بدید تا بهتر راهنمایی‌تون کنیم.";
             await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
               .bind(id(),conversationId,externalId,supportIntent.category,supportIntent.priority,supportIntent.needs_human?1:0,supportIntent.summary).run();
-            const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
-              method:"POST",headers:{"content-type":"application/json"},
-              body:JSON.stringify({chat_id:peerId,text:supportIntent.reply})
-            });
-            const sentData=await sent.json().catch(()=>({}));
-            if(sent.ok && sentData.ok) {
-              const replyMessage=sentData.result||{};
-              await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'out',?,?,?)")
-                .bind(id(),conversationId,"ai-"+String(replyMessage.message_id||externalId),"مدیرینو · هوش مصنوعی",supportIntent.reply,new Date((replyMessage.date||Math.floor(Date.now()/1000))*1000).toISOString()).run();
-              await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.auto_reply",conversationId,{source_message_id:externalId,model:"@cf/zai-org/glm-4.7-flash",category:supportIntent.category,priority:supportIntent.priority,needs_human:supportIntent.needs_human});
+            const autoReplySettings=await env.DB.prepare("SELECT auto_reply_enabled FROM ai_settings WHERE id=1").first();
+            if(autoReplySettings?.auto_reply_enabled && !supportIntent.needs_human && supportIntent.priority==="normal") {
+              const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
+                method:"POST",headers:{"content-type":"application/json"},
+                body:JSON.stringify({chat_id:peerId,text:supportIntent.reply})
+              });
+              const sentData=await sent.json().catch(()=>({}));
+              if(sent.ok && sentData.ok) {
+                const replyMessage=sentData.result||{};
+                await env.DB.prepare("INSERT OR IGNORE INTO messages (id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES (?,?,?,'out',?,?,?)")
+                  .bind(id(),conversationId,"ai-"+String(replyMessage.message_id||externalId),"مدیرینو · هوش مصنوعی",supportIntent.reply,new Date((replyMessage.date||Math.floor(Date.now()/1000))*1000).toISOString()).run();
+                await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.auto_reply",conversationId,{source_message_id:externalId,model:"@cf/zai-org/glm-4.7-flash",category:supportIntent.category,priority:supportIntent.priority,needs_human:supportIntent.needs_human});
+              } else {
+                await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.send_failed",conversationId,{http_status:sent.status});
+              }
             } else {
-              await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.send_failed",conversationId,{http_status:sent.status});
+              await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.reply_draft_only",conversationId,{source_message_id:externalId,auto_reply_enabled:Boolean(autoReplySettings?.auto_reply_enabled),priority:supportIntent.priority,needs_human:supportIntent.needs_human});
             }
           } catch(aiError) {
             await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.error",conversationId,{error:String(aiError?.message||aiError).slice(0,180)});
@@ -1003,6 +1024,8 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_rules (id TEXT PRIMARY KEY,keyword TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',enabled INTEGER NOT NULL DEFAULT 1,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(keyword,category))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS keyword_alerts (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,matched_keywords TEXT NOT NULL,category TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_profiles (conversation_id TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,phone TEXT NOT NULL DEFAULT '',service_plan TEXT NOT NULL DEFAULT '',amount INTEGER NOT NULL DEFAULT 0,paid_amount INTEGER NOT NULL DEFAULT 0,expires_at TEXT,status TEXT NOT NULL DEFAULT 'active',tags TEXT NOT NULL DEFAULT '',notes TEXT NOT NULL DEFAULT '',updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS ai_settings (id INTEGER PRIMARY KEY CHECK(id=1),auto_reply_enabled INTEGER NOT NULL DEFAULT 0,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("INSERT OR IGNORE INTO ai_settings(id,auto_reply_enabled) VALUES(1,0)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_intents(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',needs_human INTEGER NOT NULL DEFAULT 0,summary TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_intents_priority ON customer_intents(needs_human,priority,created_at DESC)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_orders (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,peer_id TEXT NOT NULL,customer_name TEXT NOT NULL,username TEXT,order_type TEXT NOT NULL CHECK(order_type IN ('purchase','renewal')),plan_code TEXT NOT NULL,plan_title TEXT NOT NULL,amount_toman INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending_review' CHECK(status IN ('pending_review','approved','rejected')),admin_note TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
