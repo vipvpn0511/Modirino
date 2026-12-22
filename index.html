@@ -1025,9 +1025,18 @@ function installSettingsPanel(){
  autoReplyCopy.append(autoReplyTitle,autoReplyNote);autoReplyWrap.append(autoReplyToggle,autoReplyCopy);grid.appendChild(autoReplyWrap);
  async function loadAutoReplySetting(){try{var s=await call("/api/ai/auto-reply-settings");autoReplyToggle.checked=!!s.enabled}catch(e){autoReplyToggle.checked=false;autoReplyNote.textContent="وضعیت تنظیمات دریافت نشد؛ برای ایمنی پاسخ خودکار خاموش فرض شده است."}}
  autoReplyToggle.onchange=async function(){var next=autoReplyToggle.checked;autoReplyToggle.disabled=true;try{var s=await call("/api/ai/auto-reply-settings","POST",{enabled:next});autoReplyToggle.checked=!!s.enabled;autoReplyNote.textContent=s.enabled?"پاسخ خودکار فقط برای پیام‌های عادی فعال است.":"پاسخ‌ها فقط به‌صورت پیش‌نویس پیشنهاد می‌شوند."}catch(e){autoReplyToggle.checked=!next;alert("ذخیره تنظیم پاسخ خودکار ناموفق بود: "+e.message)}finally{autoReplyToggle.disabled=false}};
+ var smsAutoWrap=document.createElement("label");smsAutoWrap.style.cssText=autoReplyWrap.style.cssText;
+ var smsAutoToggle=document.createElement("input");smsAutoToggle.type="checkbox";smsAutoToggle.id="smsAiAutoReplyToggle";smsAutoToggle.style.cssText=autoReplyToggle.style.cssText;
+ var smsAutoCopy=document.createElement("span");smsAutoCopy.style.cssText=autoReplyCopy.style.cssText;
+ var smsAutoTitle=document.createElement("b");smsAutoTitle.textContent="پاسخ خودکار هوش مصنوعی پیامک";
+ var smsAutoNote=document.createElement("small");smsAutoNote.className="muted";smsAutoNote.textContent="پیش‌فرض خاموش؛ فقط پیامک‌های دارای کلمه رادار، پس از تحلیل هوش مصنوعی و با مجوز ارسال SMS گوشی پاسخ می‌گیرند. موارد حساس پاسخ نمی‌گیرند.";
+ smsAutoCopy.append(smsAutoTitle,smsAutoNote);smsAutoWrap.append(smsAutoToggle,smsAutoCopy);grid.appendChild(smsAutoWrap);
+ async function loadSmsAutoReplySetting(){try{var s=await call("/api/sms/auto-reply-settings");smsAutoToggle.checked=!!s.enabled}catch(e){smsAutoToggle.checked=false;smsAutoNote.textContent="تنظیم پیامک دریافت نشد؛ پاسخ خودکار خاموش فرض شده است."}}
+ smsAutoToggle.onchange=async function(){var next=smsAutoToggle.checked;smsAutoToggle.disabled=true;try{var s=await call("/api/sms/auto-reply-settings","POST",{enabled:next});smsAutoToggle.checked=!!s.enabled;smsAutoNote.textContent=s.enabled?"پاسخ خودکار پیامک فعال است؛ فقط پیام‌های عادی واجد شرایط پاسخ می‌گیرند.":"پاسخ خودکار پیامک خاموش است."}catch(e){smsAutoToggle.checked=!next;alert("ذخیره تنظیم پیامک ناموفق بود: "+e.message)}finally{smsAutoToggle.disabled=false}};
+
 
  card.append(head,desc,grid);sheet.appendChild(card);document.body.appendChild(sheet);
- btn.onclick=function(){sheet.classList.add("open");loadAutoReplySetting()};sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.classList.remove("open")});
+ btn.onclick=function(){sheet.classList.add("open");loadAutoReplySetting();loadSmsAutoReplySetting()};sheet.addEventListener("click",function(e){if(e.target===sheet)sheet.classList.remove("open")});
 }
 var previousUnread=null;
 var originalRefresh=refresh;
