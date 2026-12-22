@@ -35,7 +35,8 @@ jobs:
           import re
           worker = Path("backend/worker.js").read_text()
           generator = Path("scripts/setup-sms-native.py").read_text()
-          if re.search(r"5022\\s*2915\\s*5113\\s*5526|5022291551135526", worker):
+          compact_worker = "".join(worker.split())
+          if "5022291551135526" in compact_worker:
               raise SystemExit("Payment card number must not be hardcoded in Worker source")
           if 'android:exported="true"' in generator and "SmsRadarReceiver" in generator:
               raise SystemExit("SMS receiver must not be exported")
