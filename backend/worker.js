@@ -1623,6 +1623,8 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS audit_logs (id TEXT PRIMARY KEY,actor_id TEXT NOT NULL,actor_label TEXT NOT NULL,action TEXT NOT NULL,target TEXT,details TEXT,created_at TEXT)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS message_attachments (message_id TEXT PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,media_type TEXT NOT NULL,file_id TEXT NOT NULL,file_name TEXT,mime_type TEXT,file_size INTEGER)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS webhook_events (id TEXT PRIMARY KEY,source TEXT NOT NULL,received_at TEXT DEFAULT CURRENT_TIMESTAMP,processed INTEGER NOT NULL DEFAULT 0)").run();
+    try { await env.DB.prepare("ALTER TABLE webhook_events ADD COLUMN processing_at TEXT").run(); } catch {}
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_subscriptions (endpoint TEXT PRIMARY KEY,p256dh TEXT NOT NULL,auth TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS fcm_devices (token TEXT PRIMARY KEY,admin_id TEXT NOT NULL,platform TEXT NOT NULL DEFAULT 'android',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS pushy_devices (token TEXT PRIMARY KEY,admin_id TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
