@@ -934,6 +934,16 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const body=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
     const title=[sender.first_name,sender.last_name].filter(Boolean).join(" ")||"مخاطب تلگرام";
     const externalId=String(message.message_id||id());
+    const isGreeting=/^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)[!！؟?.,،\\s]*$/iu.test(body.trim());
+    // Deterministic greeting reply: no Workers AI/model JSON dependency.
+    if(isGreeting) {
+      const greeting="🤖 منشی هوشمند مدیرینو: سلام، خوش اومدید 🌹 من منشی هوشمند و دستیار هوش مصنوعی موبایل علی هستم. فعلاً صاحب مجموعه آنلاین نیست و می‌تونم درباره خدمات و فیلترشکن راهنمایی‌تون کنم.";
+      const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({business_connection_id:String(message.business_connection_id),chat_id:peerId,text:greeting})});
+      const sentData=await sent.json().catch(()=>({}));
+      if(!sent.ok||!sentData.ok) {
+        await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.greeting_send_failed",conversationId,{http_status:sent.status,description:sentData.description||""});
+        return respond({ok:true,stored:false,auto_reply:false,send_failed:true});
+      }
       const out=sentData.result||{};
       const outAt=new Date((out.date||Math.floor(Date.now()/1000))*1000).toISOString();
       await env.DB.prepare("INSERT INTO conversations(id,source,peer_id,title,username,last_message_at,unread_count,business_connection_id) VALUES(?,'personal',?,?,?,?,1,?) ON CONFLICT(source,peer_id) DO UPDATE SET title=excluded.title,username=excluded.username,last_message_at=excluded.last_message_at,business_connection_id=excluded.business_connection_id,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
@@ -969,15 +979,6 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     if(!parsed||typeof parsed!=="object") {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.ai_parse_failed",conversationId,{});
       return respond({ok:true,stored:false,auto_reply:false,reason:"ai_parse_failed"});
-    }
-    const isGreeting=/^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)[!！؟?.,،\s]*$/iu.test(body.trim());
-    if(isGreeting) {
-      parsed.vpn_related=true;
-      parsed.needs_human=false;
-      parsed.priority="normal";
-      parsed.category="greeting";
-      parsed.summary="احوال‌پرسی مشتری";
-      parsed.reply="سلام، خوش اومدید 🌹 من منشی هوشمند و دستیار هوش مصنوعی موبایل علی هستم. فعلاً صاحب مجموعه آنلاین نیست و من می‌تونم درباره خدمات و فیلترشکن راهنمایی‌تون کنم. 🤖";
     }
     const vpnRelated=parsed.vpn_related===true;
     const needsHuman=parsed.needs_human===true;
