@@ -1212,7 +1212,7 @@ function installSettingsPanel(){
       businessToggle.checked=!!s.enabled;
       businessToggle.disabled=!(s.connected&&s.can_reply);
       businessNote.textContent=s.connected&&s.can_reply
-        ?"اتصال برقرار است؛ فقط پیام‌های مرتبط با VPN بررسی و ذخیره می‌شوند. پیام‌های دیگر ذخیره نمی‌شوند. برای دریافت پیام از همه دوستان و مشتریان، دامنه چت‌ها را هنگام اتصال در تلگرام انتخاب کن."
+        ?"اتصال برقرار است؛ فقط پیام‌های مرتبط با VPN بررسی و ذخیره می‌شوند. پیام‌های دیگر ذخیره نمی‌شوند. برای پوشش دوستان و مشتریان، هنگام اتصال همه چت‌های خصوصی را انتخاب کن. متن پیام‌ها برای تشخیص ارتباط با VPN به هوش مصنوعی پردازش می‌شود؛ پیام‌های غیرمرتبط ذخیره نمی‌شوند."
         :"ابتدا در @BotFather حالت Business/Secretary را برای ربات فعال کن؛ سپس در Telegram Settings ← Telegram Business ← Chatbots ربات مدیرینو را وصل کن و مجوز پاسخ‌گویی را بده.";
       if(!s.connected) businessToggle.checked=false;
     }catch(e){businessToggle.checked=false;businessToggle.disabled=true;businessNote.textContent="وضعیت اتصال دریافت نشد؛ منشی خاموش باقی می‌ماند."}
