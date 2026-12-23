@@ -1012,7 +1012,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
 
     let parsed=null;
     let modelFailed=false;
-    const needsModel=!intent.explicitVpnRelated&&!mediaLooksLikeReceipt&&Boolean(message.text)&&Boolean(env.AI);
+    const needsModel=!intent.greeting&&!intent.asksDownload&&!intent.asksFeatures&&!intent.asksRenewal&&!intent.asksPayment&&!intent.asksCard&&!intent.asksPurchase&&!mediaLooksLikeReceipt&&Boolean(message.text)&&Boolean(env.AI);
     if(needsModel&&!paused&&settings?.enabled&&connection.can_reply) {
       try {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
@@ -1058,7 +1058,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const asksPayment=intent.asksPayment||mediaLooksLikeReceipt||parsed?.category==="payment";
     const asksPurchase=intent.asksPurchase||parsed?.category==="purchase";
     const asksCard=intent.asksCard;
-    const needsHuman=asksRenewal||asksPayment||asksPurchase||asksPrice||parsed?.needs_human===true;
+    const needsHuman=asksRenewal||asksPayment||asksPurchase||asksPrice||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
     const priority=needsHuman?"high":(["normal","high","urgent"].includes(parsed?.priority)?parsed.priority:"normal");
     const category=asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
     const summary=String(parsed?.summary||body).slice(0,400);
@@ -1093,6 +1093,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       reply="🤖 منشی هوشمند مدیرینو: درخواست و رسید شما دریافت شد 🌹 لطفاً اگر هنوز رسید رو نفرستادید، تصویرش رو ارسال کنید. تأیید پرداخت و شارژ فقط بعد از بررسی دستی مدیریت انجام می‌شه و خود مدیر نتیجه رو اعلام می‌کنه.";
     } else if(asksPrice) {
       reply="🤖 منشی هوشمند مدیرینو: برای اینکه مبلغ اشتباه اعلام نشه، قیمت نهایی باید توسط مدیریت تأیید بشه. پیامتون رو برای بررسی فرستادم 🌹";
+    } else if(needsHuman) {
+      reply="🤖 منشی هوشمند مدیرینو: پیام شما برای بررسی به مدیریت ارجاع شد 🌹 صاحب مجموعه پس از بررسی شخصاً پاسخ‌گوی شما خواهد بود.";
     } else {
       reply=String(parsed?.reply||"پیامتون درباره VPN دریافت شد 🌹 لطفاً بگید دقیقاً در کدام بخش نیاز به راهنمایی دارید تا بهتر کمکتون کنم.").trim().slice(0,3000);
       if(!reply||modelFailed) reply="🤖 منشی هوشمند مدیرینو: پیامتون رو دریافت کردم 🌹 برای اینکه راهنمایی اشتباه ندم، پیام رو برای بررسی مدیریت فرستادم. لطفاً کمی بیشتر توضیح بدید.";
