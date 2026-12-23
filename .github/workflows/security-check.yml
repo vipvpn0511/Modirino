@@ -24,8 +24,12 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Run Telegram Business secretary regression tests
+        run: npm test
       - name: Validate Worker JavaScript
-        run: node --check backend/worker.js
+        run: |
+          node --check backend/business-secretary-utils.js
+          node --check backend/worker.js
       - name: Validate inline dashboard JavaScript
         run: |
           python - <<'PY'

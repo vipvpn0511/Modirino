@@ -24,8 +24,12 @@ jobs:
       - name: Install Worker dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Run Telegram Business secretary regression tests
+        run: npm test
+
       - name: Validate Worker and dashboard JavaScript
         run: |
+          node --check backend/business-secretary-utils.js
           node --check backend/worker.js
           node - <<'NODE'
           const fs = require('node:fs');

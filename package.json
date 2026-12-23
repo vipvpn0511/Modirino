@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:android": "cap sync android"
+    "build:android": "cap sync android",
+    "test": "node --test backend/*.test.js"
   },
   "dependencies": {
     "@simplewebauthn/server": "14.2.1",
