@@ -172,9 +172,8 @@ public class SmsRadarReceiver extends BroadcastReceiver {
       String keyword = norm(keys.optString(i, ""));
       if (!keyword.isEmpty() && normalized.contains(keyword)) { matched = true; break; }
     }
-    // By default only keyword matches leave the device. When the owner explicitly
-    // enables AI SMS auto-reply, ordinary incoming text messages are also processed.
-    if (!matched && !autoReplyEnabled) return;
+    // Forward every non-sensitive incoming SMS to the owner's inbox.
+    // AI replies remain separately controlled by the owner's server-side setting.
     final PendingResult pending = goAsync();
     new Thread(() -> {
       HttpURLConnection connection = null;
