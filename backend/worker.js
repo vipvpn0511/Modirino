@@ -426,8 +426,7 @@ export default {
           }
         }
         try {
-          const config=await env.DB.prepare("SELECT enabled FROM keyword_config WHERE id=1").first();
-          let matched=[];
+              let matched=[];
           if(config?.enabled && (message.text || message.caption)) {
             const normalized=normalizeKeyword(message.text||message.caption);
             const active=await env.DB.prepare("SELECT id,keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
@@ -519,14 +518,11 @@ export default {
       const config=await env.DB.prepare("SELECT enabled FROM keyword_config WHERE id=1").first();
       const smsSetting=await env.DB.prepare("SELECT auto_reply_enabled FROM sms_ai_settings WHERE id=1").first();
       const autoReplyEnabled=Boolean(smsSetting?.auto_reply_enabled);
-      if(!config?.enabled && !cardRequest && !autoReplyEnabled) return respond({ok:true,matched:false,reason:"radar_disabled"});
       const normalized=normalizeKeyword(body);
       const active=await env.DB.prepare("SELECT keyword,category,priority FROM keyword_rules WHERE enabled=1").all();
       const matched=(active.results||[]).filter(rule=>keywordMatches(normalized,normalizeKeyword(rule.keyword)));
       if(cardRequest && !matched.some(rule=>isCardNumberRequest(rule.keyword))) matched.push({keyword:"شماره کارت",category:"payment",priority:"normal"});
-      if(!matched.length && !autoReplyEnabled) return respond({ok:true,matched:false});
       const words=[...new Set(matched.map(x=>x.keyword))];
-      if(!words.length) words.push("پیام متنی");
       const category=matched.length ? matched.slice().sort((a,b)=>({high:3,normal:2,low:1}[b.priority]||2)-({high:3,normal:2,low:1}[a.priority]||2))[0].category : "other";
       const fingerprint=await sha256(sender+"|"+body+"|"+receivedAt);
       const smsId=id();
@@ -539,8 +535,10 @@ export default {
           if(cardNumber) smsReply="بانک پاسارگاد: "+formatPaymentCardNumber(cardNumber);
         }
         const labels={renewal:"درخواست تمدید",purchase:"قصد خرید",support:"درخواست پشتیبانی",outage:"گزارش قطعی",price:"سؤال قیمت",other:"کلمه کلیدی"};
-        await sendPushyToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+words.join("، ")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId},device.admin_id);
-        await audit(env,{id:"system",label:"رادار پیامک"},"sms.keyword.match",smsId,{sender,keywords:words,category});
+        if(matched.length || cardRequest) {
+          await sendPushyToAll(env,{title:"📩 پیامک رادار · "+(labels[category]||"هشدار کلمه کلیدی"),body:"از "+sender+" | "+(words.length?words.join("، "):"پیامک متنی")+" | "+body.slice(0,100),url:"https://vipvpn0511.github.io/Modirino/?section=sms",tag:"modirino-sms-"+smsId},device.admin_id);
+          await audit(env,{id:"system",label:"رادار پیامک"},"sms.keyword.match",smsId,{sender,keywords:words,category});
+        }
         if(!cardRequest && autoReplyEnabled && env.AI) {
           try {
             const aiResult=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[
@@ -560,7 +558,7 @@ export default {
           }
         }
       }
-      return respond({ok:true,matched:true,stored:Boolean(inserted.meta?.changes),keywords:words,sms_reply:smsReply||undefined});
+      return respond({ok:true,matched:matched.length>0,stored:Boolean(inserted.meta?.changes),keywords:words,sms_reply:smsReply||undefined});
     }
     if (url.pathname === "/api/sms/messages" && request.method === "GET") {
       const actor=await authenticate(request,env);
