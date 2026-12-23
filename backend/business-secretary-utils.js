@@ -1,0 +1,40 @@
+export function normalizeBusinessText(value) {
+  return String(value || "")
+    .normalize("NFKC")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[\u200c\u200d\u200e\u200f\ufeff]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function classifyBusinessMessage(value) {
+  const text = normalizeBusinessText(value);
+  const mentionsVpn = /\bvpn\b|فیلتر\s*شکن|وی\s*پی\s*ان|سارونت|saronet|تونل|tunnel/i.test(text);
+  const greeting = /^(?:سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)(?:\s+(?:خوبی|چطوری|حال شما چطوره|حال شما خوبه|چه خبر))?[!！؟?.,،]*$/iu.test(text);
+  const asksDownload = /دانلود|لینک\s*(?:نصب|برنامه)|اپلیکیشن|فایل\s*نصب/i.test(text);
+  const asksFeatures = /قابلیت|امکانات|توضیح|توضیحات|چطوره|چیه|چیست|سرور|کشور|حجم نامحدود|نحوه استفاده/i.test(text) && mentionsVpn;
+  const hasServiceContext = mentionsVpn || /اکانت|اشتراک|سرویس|حساب کاربری/i.test(text);
+  const asksRenewal = /تمدید|شارژ\s*(?:اکانت|اشتراک|سرویس|حساب)?/i.test(text) && hasServiceContext;
+  const asksCard = /شماره\s*کارت|کارت\s*(?:رو|را)?\s*(?:بده|بفرست|ارسال کن|می?دی)|اطلاعات\s*واریز/i.test(text);
+  const asksPayment = /پرداخت|واریز|رسید|شماره\s*کارت|کارت\s*بانکی|فیش/i.test(text);
+  const asksPurchase = /خرید|تهیه|فعال\s*سازی/i.test(text) && hasServiceContext;
+  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || (asksPayment && hasServiceContext) || greeting;
+  return { text, mentionsVpn, greeting, asksDownload, asksFeatures, asksRenewal, asksCard, asksPayment, asksPurchase, hasServiceContext, explicitVpnRelated };
+}
+
+export function parseBusinessAiJson(value) {
+  let text = String(value || "").trim();
+  if (!text) return null;
+  text = text.replace(/^\x60{3}(?:json)?\s*/i, "").replace(/\s*\x60{3}$/i, "").trim();
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
