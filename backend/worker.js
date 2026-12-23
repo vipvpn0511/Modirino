@@ -934,6 +934,18 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const body=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
     const title=[sender.first_name,sender.last_name].filter(Boolean).join(" ")||"مخاطب تلگرام";
     const externalId=String(message.message_id||id());
+      const out=sentData.result||{};
+      const outAt=new Date((out.date||Math.floor(Date.now()/1000))*1000).toISOString();
+      await env.DB.prepare("INSERT INTO conversations(id,source,peer_id,title,username,last_message_at,unread_count,business_connection_id) VALUES(?,'personal',?,?,?,?,1,?) ON CONFLICT(source,peer_id) DO UPDATE SET title=excluded.title,username=excluded.username,last_message_at=excluded.last_message_at,business_connection_id=excluded.business_connection_id,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+        .bind(conversationId,peerId,title,sender.username||null,sentAt,String(message.business_connection_id)).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'in',?,?,?)")
+        .bind(id(),conversationId,externalId,title,body,sentAt).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'out',?,?,?)")
+        .bind(id(),conversationId,"biz-ai-greeting-"+String(out.message_id||id()),"منشی هوشمند مدیرینو",greeting,outAt).run();
+      await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(outAt,conversationId).run();
+      await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.greeting_auto_reply",conversationId,{message_id:out.message_id});
+      return respond({ok:true,stored:true,vpn_related:true,auto_reply:true,greeting:true});
+    }
     if(!settings?.enabled || !connection.can_reply || !env.AI || !message.text) return respond({ok:true,stored:false,auto_reply:false,reason:!settings?.enabled?"assistant_disabled":!connection.can_reply?"can_reply_not_granted":"text_or_ai_unavailable"});
     const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
     const history=(recent.results||[]).reverse().map(row=>({role:row.direction==="out"?"assistant":"user",content:String(row.body||"").slice(0,1000)}));
