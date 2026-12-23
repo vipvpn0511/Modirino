@@ -1043,7 +1043,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     }
 
     // Casual, non-work conversation is intentionally allowed when the model considers a reply appropriate.
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||parsed?.vpn_related===true;
+    // The owner explicitly allows friendly non-work conversation in selected Business chats.
+    // Do not let an uncertain AI relevance label silently discard ordinary text messages.
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||Boolean(message.text);
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:modelFailed});
       return finish({ok:true,stored:false,auto_reply:false,reason:modelFailed?"classification_unavailable":"not_vpn_related"});
