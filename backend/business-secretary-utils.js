@@ -20,7 +20,7 @@ export function classifyBusinessMessage(value) {
   const asksCard = /شماره\s*کارت|کارت\s*(?:رو|را)?\s*(?:بده|بفرست|ارسال کن|می?دی)|اطلاعات\s*واریز/i.test(text);
   const asksPayment = /پرداخت|واریز|رسید|شماره\s*کارت|کارت\s*بانکی|فیش/i.test(text);
   const asksPurchase = /خرید|تهیه|فعال\s*سازی/i.test(text) && hasServiceContext;
-  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || (asksPayment && hasServiceContext) || greeting;
+  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || asksPayment || asksCard || greeting;
   return { text, mentionsVpn, greeting, asksDownload, asksFeatures, asksRenewal, asksCard, asksPayment, asksPurchase, hasServiceContext, explicitVpnRelated };
 }
 
