@@ -12,16 +12,20 @@ export function normalizeBusinessText(value) {
 export function classifyBusinessMessage(value) {
   const text = normalizeBusinessText(value);
   const mentionsVpn = /\bvpn\b|فیلتر\s*شکن|وی\s*پی\s*ان|سارونت|saronet|تونل|tunnel/i.test(text);
-  const greeting = /^(?:سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)(?:\s+(?:علی|دوست عزیز|عزیز|خوبی|چطوری|وقت بخیر|حال شما چطوره|حال شما خوبه|چه خبر))?[!！؟?.,،]*$/iu.test(text);
+  const nameGreeting = /^(?:آقای\s+خزیمه|اقای\s+خزیمه|خزیمه|علی(?:\s+جان)?|علی جان|داداش)(?:\s+سلام)?[!！؟?.,،]*$/iu.test(text);
+  const greeting = nameGreeting || /^(?:(?:سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر)(?:\s+(?:(?:آقای|اقای)\s+خزیمه|خزیمه|علی(?:\s+جان)?|داداش|دوست عزیز|عزیز|خوبی|چطوری|وقت بخیر|حال شما چطوره|حال شما خوبه|چه خبر))?|(?:آقای|اقای)\s+خزیمه\s+سلام|علی\s+جان\s+سلام|hi|hello|hey)[!！؟?.,،]*$/iu.test(text);
   const asksDownload = /دانلود|لینک\s*(?:نصب|برنامه)|اپلیکیشن|فایل\s*نصب/i.test(text);
   const asksFeatures = /قابلیت|امکانات|توضیح|توضیحات|چطوره|چیه|چیست|سرور|کشور|حجم نامحدود|نحوه استفاده/i.test(text) && mentionsVpn;
-  const hasServiceContext = mentionsVpn || /اکانت|اشتراک|سرویس|حساب کاربری/i.test(text);
-  const asksRenewal = /تمدید|شارژ\s*(?:اکانت|اشتراک|سرویس|حساب)?/i.test(text);
-  const asksCard = /شماره\s*کارت|کارت\s*(?:رو|را)?\s*(?:بده|بفرست|ارسال کن|می?دی)|اطلاعات\s*واریز/i.test(text);
+  const hasServiceContext = mentionsVpn || /اکانت|اشتراک|سرویس|حساب کاربری|شارژ/i.test(text);
+  const mentionsExpiry = /تموم\s*شده|تمام\s*شده|تموم\s*شد|تمام\s*شد|به\s*پایان\s*رسیده|منقضی|اتمام\s*(?:حجم|اشتراک|شارژ)|شارژم?\s*تموم/i.test(text);
+  const asksRenewal = /تمدید|شارژ\s*(?:کن|کنید|میکنی|می\s*کنی|میکنید|می\s*کنید|اکانت|اشتراک|سرویس|حساب)?|کی\s*(?:تمدید|شارژ)|تمدید\s*نشد/i.test(text) || (mentionsExpiry && hasServiceContext);
+  const asksCard = /شماره\s*کارت|کارت\s*(?:(?:رو|را)\s*)?(?:بده|بفرست|ارسال\s*کن|می?دی|محبت\s*میکنی|لطف\s*میکنی)|کارت\s*محبت|شماره\s*حساب|اطلاعات\s*واریز|کجا\s*واریز|برای\s*واریز|کارت\s*پاسارگاد/i.test(text);
   const asksPayment = /پرداخت|واریز|رسید|شماره\s*کارت|کارت\s*بانکی|فیش/i.test(text);
   const asksPurchase = /خرید|تهیه|فعال\s*سازی/i.test(text) && hasServiceContext;
-  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || asksPayment || asksCard || greeting;
-  return { text, mentionsVpn, greeting, asksDownload, asksFeatures, asksRenewal, asksCard, asksPayment, asksPurchase, hasServiceContext, explicitVpnRelated };
+  const asksDuration = /چند\s*ماهه|چند\s*ماه\s*(?:هست|دارین|دارید|می?شه|می?باشد)|پلن|مدت\s*(?:اشتراک|سرویس)|یک\s*ماهه|دو\s*ماهه|سه\s*ماهه/i.test(text);
+  const asksAmount = /مبلغ|قیمت|هزینه|تعرفه|چند\s*تومن|چقدر\s*(?:میشه|هست)/i.test(text);
+  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || asksPayment || asksCard || asksDuration || greeting;
+  return { text, mentionsVpn, greeting, asksDownload, asksFeatures, asksRenewal, asksCard, asksPayment, asksPurchase, asksDuration, asksAmount, hasServiceContext, explicitVpnRelated };
 }
 
 export function parseBusinessAiJson(value) {
