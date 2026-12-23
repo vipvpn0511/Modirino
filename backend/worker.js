@@ -956,9 +956,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.greeting_auto_reply",conversationId,{message_id:out.message_id});
       return respond({ok:true,stored:true,vpn_related:true,auto_reply:true,greeting:true});
     }
-    const lowerBody=body.toLocaleLowerCase("fa");
     const mentionsVpn=/(vpn|فیلترشکن|سارونت|saronet|تونل|tunnel)/iu.test(body);
-    const asksDownload=/(دانلود|لینک|نصب|اپلیکیشن|برنامه)/iu.test(body) && mentionsVpn;
+    const asksDownload=/(دانلود|لینک نصب|لینک برنامه|اپلیکیشن)/iu.test(body) && !/مدیرینو/i.test(body);
     const asksFeatures=/(قابلیت|امکانات|توضیح|توضیحات|چطوره|چیه|چیست|سرور|کشور|حجم نامحدود)/iu.test(body) && mentionsVpn;
     let directReply="";
     if(asksDownload) {
