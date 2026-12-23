@@ -12,7 +12,7 @@ export function normalizeBusinessText(value) {
 export function classifyBusinessMessage(value) {
   const text = normalizeBusinessText(value);
   const mentionsVpn = /\bvpn\b|فیلتر\s*شکن|وی\s*پی\s*ان|سارونت|saronet|تونل|tunnel/i.test(text);
-  const greeting = /^(?:سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)(?:\s+(?:خوبی|چطوری|حال شما چطوره|حال شما خوبه|چه خبر))?[!！؟?.,،]*$/iu.test(text);
+  const greeting = /^(?:سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)(?:\s+(?:علی|دوست عزیز|عزیز|خوبی|چطوری|وقت بخیر|حال شما چطوره|حال شما خوبه|چه خبر))?[!！؟?.,،]*$/iu.test(text);
   const asksDownload = /دانلود|لینک\s*(?:نصب|برنامه)|اپلیکیشن|فایل\s*نصب/i.test(text);
   const asksFeatures = /قابلیت|امکانات|توضیح|توضیحات|چطوره|چیه|چیست|سرور|کشور|حجم نامحدود|نحوه استفاده/i.test(text) && mentionsVpn;
   const hasServiceContext = mentionsVpn || /اکانت|اشتراک|سرویس|حساب کاربری/i.test(text);
