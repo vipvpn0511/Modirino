@@ -899,8 +899,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
   const updateId=String(update.update_id||id());
   let eventClaimed=false;
   const finish=async(data,status=200,complete=true)=>{
-    if(eventClaimed&&complete) {
-      await env.DB.prepare("UPDATE webhook_events SET processed=1 WHERE id=?").bind(updateId).run();
+    if(eventClaimed) {
+      await env.DB.prepare("UPDATE webhook_events SET processed=?,processing_at=NULL WHERE id=?").bind(complete?1:0,updateId).run();
     }
     return respond(data,status);
   };
@@ -920,10 +920,12 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     }
     const message=update.business_message||update.edited_business_message;
     if(!message?.chat?.id||!message.business_connection_id) return respond({ok:true,ignored:true});
-    const claim=await env.DB.prepare("INSERT OR IGNORE INTO webhook_events(id,source,processed) VALUES(?,'telegram-business',0)").bind(updateId).run();
-    if(claim.meta&&claim.meta.changes===0) {
+    await env.DB.prepare("INSERT OR IGNORE INTO webhook_events(id,source,processed) VALUES(?,'telegram-business',0)").bind(updateId).run();
+    const claim=await env.DB.prepare("UPDATE webhook_events SET processed=2,processing_at=CURRENT_TIMESTAMP WHERE id=? AND (processed=0 OR (processed=2 AND (processing_at IS NULL OR processing_at<datetime('now','-2 minutes'))))").bind(updateId).run();
+    if(Number(claim?.meta?.changes||0)!==1) {
       const prior=await env.DB.prepare("SELECT processed FROM webhook_events WHERE id=?").bind(updateId).first();
       if(Number(prior?.processed||0)===1) return respond({ok:true,duplicate:true});
+      return respond({ok:false,error:"business_update_processing_retry"},503);
     }
     eventClaimed=true;
 
