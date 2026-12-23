@@ -958,6 +958,15 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.ai_parse_failed",conversationId,{});
       return respond({ok:true,stored:false,auto_reply:false,reason:"ai_parse_failed"});
     }
+    const isGreeting=/^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)[!！؟?.,،\s]*$/iu.test(body.trim());
+    if(isGreeting) {
+      parsed.vpn_related=true;
+      parsed.needs_human=false;
+      parsed.priority="normal";
+      parsed.category="greeting";
+      parsed.summary="احوال‌پرسی مشتری";
+      parsed.reply="سلام، خوش اومدید 🌹 من منشی هوشمند و دستیار هوش مصنوعی موبایل علی هستم. فعلاً صاحب مجموعه آنلاین نیست و من می‌تونم درباره خدمات و فیلترشکن راهنمایی‌تون کنم. 🤖";
+    }
     const vpnRelated=parsed.vpn_related===true;
     const needsHuman=parsed.needs_human===true;
     const priority=["normal","high","urgent"].includes(parsed.priority)?parsed.priority:"normal";
