@@ -1085,7 +1085,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(asksCard) {
       const card=getPaymentCardNumber(env);
       if(card) {
-        const caption="🤖 منشی هوشمند مدیرینو: شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+"\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
+        const caption="🤖 منشی هوشمند مدیرینو: "+firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+"\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
         sent=await sendBusinessPhoto(PAYMENT_CARD_IMAGE,caption);
         if(!sent) sent=await sendBusinessText(caption);
       } else {
