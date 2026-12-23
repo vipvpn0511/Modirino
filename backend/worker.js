@@ -410,11 +410,6 @@ export default {
             if(!supportIntent.reply) supportIntent.reply=supportIntent.needs_human
               ?"پیامتون دریافت شد و برای بررسی دقیق‌تر به مدیر ارجاع شد. پس از بررسی از همین‌جا پاسخ می‌دیم."
               :"ممنون از پیامتون. لطفاً کمی بیشتر توضیح بدید تا بهتر راهنمایی‌تون کنیم.";
-            await env.DB.prepare("INSERT INTO conversations(id,source,peer_id,title,username,last_message_at,unread_count,business_connection_id) VALUES(?,'personal',?,?,?,?,1,?) ON CONFLICT(source,peer_id) DO UPDATE SET title=excluded.title,username=excluded.username,last_message_at=excluded.last_message_at,unread_count=conversations.unread_count+1,business_connection_id=excluded.business_connection_id,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
-      .bind(conversationId,peerId,title,sender.username||null,sentAt,String(message.business_connection_id)).run();
-    await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'in',?,?,?)")
-      .bind(id(),conversationId,externalId,title,body,sentAt).run();
-    await audit(env,{id:"telegram-business:"+peerId,label:title},"telegram.business.vpn_message.received",conversationId,{message_id:externalId,text_chars:body.length});
     await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
               .bind(id(),conversationId,externalId,supportIntent.category,supportIntent.priority,supportIntent.needs_human?1:0,supportIntent.summary).run();
             if(isCardNumberRequest(message.text)) {
@@ -948,7 +943,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     try{parsed=JSON.parse(generated.replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));}catch{}
     if(!parsed||typeof parsed!=="object") {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.ai_parse_failed",conversationId,{});
-      return respond({ok:true,stored:true,auto_reply:false,reason:"ai_parse_failed"});
+      return respond({ok:true,stored:false,auto_reply:false,reason:"ai_parse_failed"});
     }
     const vpnRelated=parsed.vpn_related===true;
     const needsHuman=parsed.needs_human===true;
@@ -956,8 +951,13 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const summary=String(parsed.summary||"").slice(0,400);
     if(!vpnRelated) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{});
-      return respond({ok:true,stored:true,auto_reply:false,reason:"not_vpn_related"});
+      return respond({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
     }
+    await env.DB.prepare("INSERT INTO conversations(id,source,peer_id,title,username,last_message_at,unread_count,business_connection_id) VALUES(?,'personal',?,?,?,?,1,?) ON CONFLICT(source,peer_id) DO UPDATE SET title=excluded.title,username=excluded.username,last_message_at=excluded.last_message_at,unread_count=conversations.unread_count+1,business_connection_id=excluded.business_connection_id,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+      .bind(conversationId,peerId,title,sender.username||null,sentAt,String(message.business_connection_id)).run();
+    await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'in',?,?,?)")
+      .bind(id(),conversationId,externalId,title,body,sentAt).run();
+    await audit(env,{id:"telegram-business:"+peerId,label:title},"telegram.business.vpn_message.received",conversationId,{message_id:externalId,text_chars:body.length});
     await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
       .bind(id(),conversationId,externalId,String(parsed.category||"support").slice(0,40),priority,needsHuman?1:0,summary).run();
     await sendPushToAll(env,{title:(needsHuman||priority!=="normal"?"⚠️ نیازمند بررسی · ":"VPN · ")+title,body:summary||body.slice(0,110),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-business-"+conversationId+"-"+externalId}).catch(()=>{});
