@@ -1072,6 +1072,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       return finish({ok:true,stored:true,auto_reply:false,reason:paused?"owner_is_handling_chat":!settings?.enabled?"assistant_disabled":"can_reply_not_granted"});
     }
 
+    const priorAssistant=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' LIMIT 1").bind(conversationId).first();
+    const firstReplyIntro=priorAssistant?"":"من دستیار هوش مصنوعی موبایل علی هستم و صاحب مجموعه فعلاً آنلاین نیست. ";
     let reply="";
     let sent=null;
     if(intent.greeting) {
@@ -1102,6 +1104,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       if(!reply||modelFailed) reply="🤖 منشی هوشمند مدیرینو: پیامتون رو دریافت کردم 🌹 برای اینکه راهنمایی اشتباه ندم، پیام رو برای بررسی مدیریت فرستادم. لطفاً کمی بیشتر توضیح بدید.";
       else if(!/^🤖/.test(reply)) reply="🤖 منشی هوشمند مدیرینو: "+reply;
     }
+    if(!intent.greeting&&firstReplyIntro&&reply) reply=reply.replace(/^🤖 منشی هوشمند مدیرینو:\s*/,"🤖 منشی هوشمند مدیرینو: "+firstReplyIntro);
     if(!sent&&reply) sent=await sendBusinessText(reply);
     if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true},502,false);
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:sent.message_id,category,needs_human:needsHuman,model_failed:modelFailed});
