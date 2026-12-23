@@ -14,14 +14,17 @@ test("recognizes common spellings of VPN", () => {
 
 test("recognizes a conversational greeting", () => {
   assert.equal(classifyBusinessMessage("سلام خوبی؟").greeting, true);
+  assert.equal(classifyBusinessMessage("سلام علی").greeting, true);
 });
 
 test("recognizes download requests without requiring VPN keyword", () => {
   assert.equal(classifyBusinessMessage("لینک دانلود برنامه رو می‌فرستی؟").asksDownload, true);
+  assert.equal(classifyBusinessMessage("توضیحات در مورد فیلتر شکن").asksFeatures, true);
 });
 
 test("routes renewal and payment/card requests to a human", () => {
   assert.equal(classifyBusinessMessage("تمدید اشتراک من").asksRenewal, true);
+  assert.equal(classifyBusinessMessage("تمدید").asksRenewal, true);
   assert.equal(classifyBusinessMessage("شماره کارت رو می‌فرستی؟").asksCard, true);
   assert.equal(classifyBusinessMessage("رسید واریز رو فرستادم").asksPayment, true);
 });
