@@ -976,10 +976,25 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     await sendPushToAll(env,{title:(needsHuman||priority!=="normal"?"⚠️ نیازمند بررسی · ":"VPN · ")+title,body:summary||body.slice(0,110),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-business-"+conversationId+"-"+externalId}).catch(()=>{});
     const reply=String(parsed.reply||"پیامتون درباره VPN دریافت شد؛ برای راهنمایی دقیق‌تر کمی بیشتر توضیح بدید.").trim().slice(0,3000);
     if(needsHuman||priority!=="normal"||!reply) {
+      const category=String(parsed.category||"");
+      const acknowledgement=category==="renewal"
+        ? "🤖 منشی هوشمند مدیرینو: درخواست تمدید شما دریافت شد 🌹 پس از بررسی توسط مدیریت انجام می‌شود و خود مدیر شخصاً به شما پاسخ می‌دهد."
+        : category==="payment" || category==="purchase"
+          ? "🤖 منشی هوشمند مدیرینو: درخواست شما دریافت شد 🌹 لطفاً رسید واریز را ارسال کنید؛ تأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود. خود مدیر نتیجه را به شما اعلام می‌کند."
+          : "🤖 منشی هوشمند مدیرینو: پیام شما برای بررسی به مدیریت ارجاع شد 🌹 صاحب مجموعه پس از بررسی شخصاً پاسخ‌گوی شما خواهد بود.";
+      const ack=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({business_connection_id:String(message.business_connection_id),chat_id:peerId,text:acknowledgement})});
+      const ackData=await ack.json().catch(()=>({}));
+      if(ack.ok&&ackData.ok) {
+        const ackMsg=ackData.result||{};
+        const ackAt=new Date((ackMsg.date||Math.floor(Date.now()/1000))*1000).toISOString();
+        await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'out',?,?,?)")
+          .bind(id(),conversationId,"biz-ai-ack-"+String(ackMsg.message_id||id()),"منشی هوشمند مدیرینو",acknowledgement,ackAt).run();
+      }
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.human_review",conversationId,{priority,needs_human:needsHuman,summary});
-      return respond({ok:true,stored:true,vpn_related:true,auto_reply:false,human_review:true});
+      return respond({ok:true,stored:true,vpn_related:true,auto_reply:Boolean(ack.ok&&ackData.ok),human_review:true});
     }
-    const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({business_connection_id:String(message.business_connection_id),chat_id:peerId,text:reply})});
+    const outgoingReply="🤖 منشی هوشمند مدیرینو: "+reply;
+    const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({business_connection_id:String(message.business_connection_id),chat_id:peerId,text:outgoingReply})});
     const sentData=await sent.json().catch(()=>({}));
     if(!sent.ok||!sentData.ok) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.send_failed",conversationId,{http_status:sent.status,description:sentData.description||""});
@@ -988,7 +1003,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const out=sentData.result||{};
     const outAt=new Date((out.date||Math.floor(Date.now()/1000))*1000).toISOString();
     await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'out',?,?,?)")
-      .bind(id(),conversationId,"biz-ai-"+String(out.message_id||id()),"منشی هوشمند مدیرینو",reply,outAt).run();
+      .bind(id(),conversationId,"biz-ai-"+String(out.message_id||id()),"منشی هوشمند مدیرینو",outgoingReply,outAt).run();
     await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(outAt,conversationId).run();
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:out.message_id,category:String(parsed.category||"support"),model:"@cf/zai-org/glm-4.7-flash"});
     return respond({ok:true,stored:true,vpn_related:true,auto_reply:true});
