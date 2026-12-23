@@ -1020,8 +1020,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
         const history=(recent.results||[]).reverse().map(row=>({role:row.direction==="out"?"assistant":"user",content:String(row.body||"").slice(0,1000)}));
         const prompt=[
-          "تو منشی هوشمند و شفاف پشتیبانی VPN مجموعه موبایل علی هستی. فقط پیام‌های مربوط به VPN را پاسخ بده و پیام‌های خصوصی و نامرتبط را ذخیره نکن.",
-          "فقط JSON معتبر با ساختار {\"vpn_related\":true|false,\"priority\":\"normal|high|urgent\",\"needs_human\":true|false,\"category\":\"greeting|price|purchase|renewal|connection|support|complaint|payment|other\",\"summary\":\"خلاصه فارسی\",\"reply\":\"پاسخ فارسی\"} برگردان.",
+          "تو منشی هوشمند و شفاف مدیرینو برای مجموعه موبایل علی هستی. فقط پشتیبانی VPN انجام نمی‌دهی؛ گفت‌وگوی عادی و دوستانه، احوال‌پرسی، شوخی محترمانه و صحبت روزمره با مشتریان و دوستان هم مجاز است. اگر طرف مقابل صمیمی صحبت کرد، گرم و طبیعی جواب بده و بی‌دلیل بحث را به خدمات یا فروش نکشان. پیام‌های متنی عادی را که پاسخ‌دادن به آن‌ها مناسب است ذخیره کن تا پیوستگی همین گفت‌وگو حفظ شود.",
+          "فقط JSON معتبر با ساختار {\"vpn_related\":true|false,\"priority\":\"normal|high|urgent\",\"needs_human\":true|false,\"category\":\"greeting|price|purchase|renewal|connection|support|complaint|payment|other\",\"summary\":\"خلاصه فارسی\",\"reply\":\"پاسخ فارسی\"} برگردان. در این ساختار vpn_related برای پیام‌های مربوط به VPN یا پیام‌های عادی و دوستانه‌ای که پاسخ‌دادن به آن‌ها مناسب است true باشد؛ فقط برای هرزنامه، پیام مخرب یا محتوای نامناسبی که نباید به آن پاسخ داد false بده.",
+          "در گفت‌وگوی دوستانه، جواب کوتاه و طبیعی بده؛ از لحن رباتیک، پاسخ‌های تکراری و معرفی دوباره خودت در هر پیام پرهیز کن. اگر شوخی کردند، محترمانه همراهی کن؛ اگر سؤال شخصی خارج از اطلاعاتت بود، صادقانه بگو نمی‌دانی و سؤال روشن بپرس. وانمود نکن انسان هستی یا تجربه شخصی واقعی داری.",
           "هر شکل نوشتاری فیلترشکن از جمله فیلتر شکن و فیلتر‌شکن، VPN، وی‌پی‌ان و سارونت را مرتبط بدان.",
           "خودت را هوش مصنوعی و منشی مدیرینو معرفی کن؛ هرگز وانمود نکن صاحب مجموعه یا انسان هستی. در اولین پاسخ بگو صاحب مجموعه فعلاً آنلاین نیست.",
           "درخواست تمدید، خرید، پرداخت، رسید، بازپرداخت، شکایت یا امنیتی را برای بررسی انسانی علامت بزن. هرگز پرداخت یا شارژ را تأیید نکن؛ پرداخت و فعال‌سازی فقط بعد از بررسی دستی مالک انجام می‌شود.",
@@ -1041,6 +1042,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       }
     }
 
+    // Casual, non-work conversation is intentionally allowed when the model considers a reply appropriate.
     const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||parsed?.vpn_related===true;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:modelFailed});
