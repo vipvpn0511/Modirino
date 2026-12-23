@@ -934,7 +934,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const body=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
     const title=[sender.first_name,sender.last_name].filter(Boolean).join(" ")||"مخاطب تلگرام";
     const externalId=String(message.message_id||id());
-    const isGreeting=/^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)[!！؟?.,،\\s]*$/iu.test(body.trim());
+    const isGreeting=/^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|hi|hello|hey)[!！؟?.,،]*$/iu.test(body.trim());
     // Deterministic greeting reply: no Workers AI/model JSON dependency.
     if(isGreeting) {
       const greeting="🤖 منشی هوشمند مدیرینو: سلام، خوش اومدید 🌹 من منشی هوشمند و دستیار هوش مصنوعی موبایل علی هستم. فعلاً صاحب مجموعه آنلاین نیست و می‌تونم درباره خدمات و فیلترشکن راهنمایی‌تون کنم.";
