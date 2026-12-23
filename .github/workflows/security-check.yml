@@ -26,6 +26,19 @@ jobs:
           python-version: "3.12"
       - name: Validate Worker JavaScript
         run: node --check backend/worker.js
+      - name: Validate inline dashboard JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("index.html").read_text()
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>(.*?)</script>', html, re.I | re.S)
+          inline = [script for script in scripts if script.strip()]
+          if not inline:
+              raise SystemExit("No inline dashboard script found")
+          Path("/tmp/modirino-inline.js").write_text("\\n".join(inline))
+          PY
+          node --check /tmp/modirino-inline.js
       - name: Validate Android generator Python
         run: python -m py_compile scripts/setup-sms-native.py
       - name: Check security invariants
