@@ -990,7 +990,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     };
 
     // Save the owner's own replies too, then pause automation for this chat.
-    if(String(sender.id||"")===String(connection.owner_user_id||"")) {
+    if(sender.id!=null&&connection.owner_user_id&&String(sender.id)===String(connection.owner_user_id)) {
       const ownerBody=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
       await upsertConversation(0);
       await saveMessage("out","مالک مجموعه",ownerBody,externalId,sentAt,false);
