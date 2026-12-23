@@ -16,7 +16,7 @@ export function classifyBusinessMessage(value) {
   const asksDownload = /دانلود|لینک\s*(?:نصب|برنامه)|اپلیکیشن|فایل\s*نصب/i.test(text);
   const asksFeatures = /قابلیت|امکانات|توضیح|توضیحات|چطوره|چیه|چیست|سرور|کشور|حجم نامحدود|نحوه استفاده/i.test(text) && mentionsVpn;
   const hasServiceContext = mentionsVpn || /اکانت|اشتراک|سرویس|حساب کاربری/i.test(text);
-  const asksRenewal = /تمدید|شارژ\s*(?:اکانت|اشتراک|سرویس|حساب)?/i.test(text) && hasServiceContext;
+  const asksRenewal = /تمدید|شارژ\s*(?:اکانت|اشتراک|سرویس|حساب)?/i.test(text);
   const asksCard = /شماره\s*کارت|کارت\s*(?:رو|را)?\s*(?:بده|بفرست|ارسال کن|می?دی)|اطلاعات\s*واریز/i.test(text);
   const asksPayment = /پرداخت|واریز|رسید|شماره\s*کارت|کارت\s*بانکی|فیش/i.test(text);
   const asksPurchase = /خرید|تهیه|فعال\s*سازی/i.test(text) && hasServiceContext;
