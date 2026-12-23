@@ -1000,9 +1000,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       "سارونت طبق اطلاعات سرویس: فیلترشکن اندروید، اشتراک با حجم نامحدود، Tunnel Mode و سرورهای آلمان، فنلاند، هلند، بریتانیا، آمریکا، ترکیه و فرانسه؛ برای وب‌گردی و ترید معرفی شده. درباره سرعت، امنیت یا IP ثابت تضمین اضافه نده.",
       "اگر مشتری درباره قابلیت‌ها یا نحوه استفاده پرسید، دوستانه و روشن توضیح بده و در صورت نیاز فقط یک سؤال مشخص برای ادامه بپرس؛ گفتگو را خشک یا رباتیک نکن.",
       "برای دانلود و توضیحات معمولی needs_human=false و priority=normal باشد؛ این موارد را بی‌دلیل به مدیر ارجاع نده.",
-      "لحن فارسی صمیمی و حرفه‌ای، طبیعی و کاربردی باشد؛ به سابقه مکالمه توجه کن و جواب تکراری سلام را دوباره نده."
+      "لحن فارسی صمیمی، گرم و زنده مثل یک پشتیبان واقعی باشد؛ خشک، اداری یا شبیه پاسخ‌گوی خودکار ننویس. جواب‌ها را با توجه به متن و سابقه همین مشتری شخصی‌سازی کن و از تکرار عبارت‌های ثابت در هر پیام پرهیز کن. اگر مشتری کوتاه جواب داد، کوتاه و طبیعی ادامه بده؛ اگر سؤال مبهم بود فقط یک سؤال روشن و دوستانه بپرس. اگر چند موضوع پرسید، به همه به ترتیب جواب بده. در صورت مناسب بودن از ایموجی‌های کم و طبیعی استفاده کن، اما زیاده‌روی نکن. گفتگو را با پیشنهاد کمک مرتبط ادامه بده، نه با سؤال‌های کلی و تکراری. هرگز وانمود نکن انسان یا صاحب مجموعه هستی؛ شفاف بمان که منشی هوش مصنوعی هستی."
     ].join(" ");
-    const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:prompt},...history,{role:"user",content:body}],max_completion_tokens:550,temperature:0.2,chat_template_kwargs:{enable_thinking:false}});
+    const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:prompt},...history,{role:"user",content:body}],max_completion_tokens:700,temperature:0.55,chat_template_kwargs:{enable_thinking:false}});
     const raw=result?.choices?.[0]?.message?.content;
     const generated=String(Array.isArray(raw)?raw.map(p=>typeof p==="string"?p:String(p?.text||"")).join(""):raw||result?.response||"").trim();
     let parsed=null;
