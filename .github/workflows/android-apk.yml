@@ -60,15 +60,15 @@ jobs:
           import re
           p = Path("android/app/build.gradle")
           s = p.read_text()
-          s, n = re.subn(r'versionCode\\s+\\d+', 'versionCode 2', s, count=1)
+          s, n = re.subn(r'versionCode\s+\\d+', 'versionCode 2', s, count=1)
           if n == 0:
             raise SystemExit("versionCode not found in generated Android Gradle config")
-          s, n = re.subn(r'versionName\\s+"[^"]+"', 'versionName "1.0.1"', s, count=1)
+          s, n = re.subn(r'versionName\s+"[^"]+"', 'versionName "1.0.1"', s, count=1)
           if n == 0:
             raise SystemExit("versionName not found in generated Android Gradle config")
-          s, n = re.subn(r'minSdkVersion\\s+[^\\n]+', 'minSdkVersion 23', s, count=1)
+          s, n = re.subn(r'minSdkVersion\s+[^\n]+', 'minSdkVersion 23', s, count=1)
           if n == 0:
-            s, n = re.subn(r'minSdk\\s+\\d+', 'minSdk 23', s, count=1)
+            s, n = re.subn(r'minSdk\s+\\d+', 'minSdk 23', s, count=1)
           p.write_text(s)
           print("Configured versionCode=2, versionName=1.0.1, minSdk=23")
           PY
