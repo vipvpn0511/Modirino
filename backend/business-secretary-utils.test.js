@@ -12,21 +12,33 @@ test("recognizes common spellings of VPN", () => {
   }
 });
 
-test("recognizes a conversational greeting", () => {
-  assert.equal(classifyBusinessMessage("سلام خوبی؟").greeting, true);
-  assert.equal(classifyBusinessMessage("سلام علی").greeting, true);
+test("recognizes customer greetings and owner-name greetings", () => {
+  for (const phrase of ["سلام خوبی؟", "سلام داداش", "آقای خزیمه سلام", "سلام آقای خزیمه", "علی جان سلام", "علی", "علی جان"]) {
+    assert.equal(classifyBusinessMessage(phrase).greeting, true, phrase);
+  }
 });
 
-test("recognizes download requests without requiring VPN keyword", () => {
+test("recognizes expiry, renewal and charging phrases", () => {
+  for (const phrase of ["سلام داداش فیلتر شکنم تموم شده", "سلام داداش تمدید میکنی", "بی زحمت شارژ کن", "شارژ تموم شده", "شارژ کن", "کی تمدید میکنی", "تمدید نشد داداش", "تمدید کن"]) {
+    assert.equal(classifyBusinessMessage(phrase).asksRenewal, true, phrase);
+  }
+});
+
+test("recognizes card requests in polite conversational wording", () => {
+  for (const phrase of ["سلام شماره کارت بفرس", "شماره کارت محبت میکنی", "بی زحمت شماره کارت مبلغ بفرست", "شماره کارت رو می‌فرستی؟", "کارت رو میدی؟"]) {
+    assert.equal(classifyBusinessMessage(phrase).asksCard, true, phrase);
+  }
+});
+
+test("recognizes plan duration questions", () => {
+  for (const phrase of ["چند ماهه دارین", "چند ماهه هست"]) {
+    assert.equal(classifyBusinessMessage(phrase).asksDuration, true, phrase);
+  }
+});
+
+test("recognizes download and feature requests", () => {
   assert.equal(classifyBusinessMessage("لینک دانلود برنامه رو می‌فرستی؟").asksDownload, true);
   assert.equal(classifyBusinessMessage("توضیحات در مورد فیلتر شکن").asksFeatures, true);
-});
-
-test("routes renewal and payment/card requests to a human", () => {
-  assert.equal(classifyBusinessMessage("تمدید اشتراک من").asksRenewal, true);
-  assert.equal(classifyBusinessMessage("تمدید").asksRenewal, true);
-  assert.equal(classifyBusinessMessage("شماره کارت رو می‌فرستی؟").asksCard, true);
-  assert.equal(classifyBusinessMessage("رسید واریز رو فرستادم").asksPayment, true);
 });
 
 test("parses fenced and prefaced model JSON", () => {

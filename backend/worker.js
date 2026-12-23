@@ -1014,7 +1014,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
 
     let parsed=null;
     let modelFailed=false;
-    const needsModel=!intent.greeting&&!intent.asksDownload&&!intent.asksFeatures&&!intent.asksRenewal&&!intent.asksPayment&&!intent.asksCard&&!intent.asksPurchase&&!mediaLooksLikeReceipt&&Boolean(message.text)&&Boolean(env.AI);
+    const needsModel=!intent.greeting&&!intent.asksDownload&&!intent.asksFeatures&&!intent.asksRenewal&&!intent.asksPayment&&!intent.asksCard&&!intent.asksPurchase&&!intent.asksDuration&&!mediaLooksLikeReceipt&&Boolean(message.text)&&Boolean(env.AI);
     if(needsModel&&!paused&&settings?.enabled&&connection.can_reply) {
       try {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
@@ -1055,7 +1055,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     }
     if(inserted) await audit(env,{id:"telegram-business:"+peerId,label:title},"telegram.business.message.received",conversationId,{message_id:externalId,media:media?.type||"text",text_chars:body.length});
 
-    const asksPrice=/قیمت|هزینه|تعرفه|چند تومن|چقدر میشه/i.test(intent.text);
+    const asksPrice=intent.asksAmount||intent.asksDuration||/قیمت|هزینه|تعرفه|چند تومن|چقدر میشه/i.test(intent.text);
     const asksRenewal=intent.asksRenewal||parsed?.category==="renewal";
     const asksPayment=intent.asksPayment||mediaLooksLikeReceipt||parsed?.category==="payment";
     const asksPurchase=intent.asksPurchase||parsed?.category==="purchase";
@@ -1085,7 +1085,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(asksCard) {
       const card=getPaymentCardNumber(env);
       if(card) {
-        const caption="🤖 منشی هوشمند مدیرینو: "+firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+"\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
+        const priceDetails=intent.asksAmount?"\n\nپلن‌ها: یک‌ماهه ۲۰۰ هزار تومان | دوماهه ۴۰۰ هزار تومان | سه‌ماهه ۶۰۰ هزار تومان.":"";
+        const caption="🤖 منشی هوشمند مدیرینو: "+firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+priceDetails+"\n\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
         sent=await sendBusinessPhoto(PAYMENT_CARD_IMAGE,caption);
         if(!sent) sent=await sendBusinessText(caption);
       } else {
@@ -1096,7 +1097,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(asksPayment||mediaLooksLikeReceipt||asksPurchase) {
       reply="🤖 منشی هوشمند مدیرینو: درخواست و رسید شما دریافت شد 🌹 لطفاً اگر هنوز رسید رو نفرستادید، تصویرش رو ارسال کنید. تأیید پرداخت و شارژ فقط بعد از بررسی دستی مدیریت انجام می‌شه و خود مدیر نتیجه رو اعلام می‌کنه.";
     } else if(asksPrice) {
-      reply="🤖 منشی هوشمند مدیرینو: برای اینکه مبلغ اشتباه اعلام نشه، قیمت نهایی باید توسط مدیریت تأیید بشه. پیامتون رو برای بررسی فرستادم 🌹";
+      reply="🤖 منشی هوشمند مدیرینو: اشتراک‌ها در پلن‌های یک‌ماهه، دوماهه و سه‌ماهه ارائه می‌شن 🌹\nیک‌ماهه: ۲۰۰ هزار تومان\nدوماهه: ۴۰۰ هزار تومان\nسه‌ماهه: ۶۰۰ هزار تومان\nاگر بفرمایید کدوم مدت رو می‌خواید، درخواستتون رو برای بررسی و تمدید توسط مدیریت ثبت می‌کنم. شارژ فقط بعد از بررسی دستی انجام می‌شه.";
     } else if(needsHuman) {
       reply="🤖 منشی هوشمند مدیرینو: پیام شما برای بررسی به مدیریت ارجاع شد 🌹 صاحب مجموعه پس از بررسی شخصاً پاسخ‌گوی شما خواهد بود.";
     } else {
