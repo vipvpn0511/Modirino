@@ -51,3 +51,33 @@ export function cleanBusinessReply(value) {
     .replace(/^\s*🤖\s*/u, "")
     .trim();
 }
+
+
+export function buildNaturalBusinessReply(value) {
+  const text = normalizeBusinessText(value).replace(/[؟?!.,،؛:…]/g, " ").replace(/\s+/g, " ").trim();
+  if (/^(مرسی|ممنون|دمت گرم|دستت درد نکنه|لطف داری|سپاس|خیلی ممنون|مرسی دمت گرم|ممنون داداش)$/.test(text)) {
+    return "قربونت، انجام وظیفه‌ست 🌹 هر وقت کاری داشتی روی من حساب کن.";
+  }
+  if (/^(خوبی|خوبی داداش|چطوری|چه خبر|خوبی علی|حالت چطوره)$/.test(text)) {
+    return "مرسی، خوبم 😊 تو چطوری؟ اوضاع روبراهه؟";
+  }
+  if (/^(خوبم|من خوبم|مرسی خوبم|خوبم مرسی)$/.test(text)) {
+    return "خدا رو شکر، همیشه سلامت و خوش‌حال باشی 🌹";
+  }
+  if (/^(باشه|اوکی|اوکیه|چشم|درسته)$/.test(text)) {
+    return "پس عالیه 😊 هر وقت لازم شد پیام بده.";
+  }
+  return "";
+}
+
+export function isCustomerMessageEcho(customerMessage, candidateReply) {
+  const normalize = value => normalizeBusinessText(value).replace(/[^\\p{L}\\p{N}]+/gu, "");
+  const customer = normalize(customerMessage);
+  const reply = normalize(candidateReply);
+  if (customer.length >= 5 && reply.includes(customer)) return true;
+  const tokens = normalizeBusinessText(customerMessage).split(/[^\\p{L}\\p{N}]+/u).filter(token => token.length >= 3);
+  if (tokens.length < 2) return false;
+  const unique = [...new Set(tokens)];
+  const matched = unique.filter(token => normalizeBusinessText(candidateReply).includes(token));
+  return matched.length >= 2 && matched.length / unique.length >= 0.8;
+}
