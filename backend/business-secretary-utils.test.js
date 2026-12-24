@@ -41,6 +41,16 @@ test("recognizes download and feature requests", () => {
   assert.equal(classifyBusinessMessage("توضیحات در مورد فیلتر شکن").asksFeatures, true);
 });
 
+
+test("download-only requests are classified independently from purchase and renewal", () => {
+  for (const phrase of ["لینک دانلود برنامه", "لینک دانلود برنامه رو بده", "دانلود اپلیکیشن", "لینک نصب فیلترشکن"]) {
+    const intent = classifyBusinessMessage(phrase);
+    assert.equal(intent.asksDownload, true, phrase);
+    assert.equal(intent.asksPurchase, false, phrase);
+    assert.equal(intent.asksRenewal, false, phrase);
+  }
+});
+
 test("parses fenced and prefaced model JSON", () => {
   assert.deepEqual(parseBusinessAiJson('پاسخ:\n\x60\x60\x60json\n{"vpn_related":true}\n\x60\x60\x60'), { vpn_related: true });
   assert.equal(parseBusinessAiJson("not json"), null);
