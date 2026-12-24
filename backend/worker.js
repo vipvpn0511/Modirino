@@ -1055,7 +1055,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
     const normalizedBody=normalizeKeyword(body);
     const isGreeting=!intent.explicitVpnRelated && body.length<=180 &&
-      /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر)(?:[\\s،,!؟؛.]|$)/.test(normalizedBody);
+      /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر)(?:[\s،,!؟؛.]|$)/.test(normalizedBody);
     const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||isGreeting;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
