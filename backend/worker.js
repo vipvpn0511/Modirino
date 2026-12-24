@@ -1,5 +1,5 @@
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { classifyBusinessMessage, parseBusinessAiJson } from "./business-secretary-utils.js";
+import { classifyBusinessMessage, parseBusinessAiJson, cleanBusinessReply } from "./business-secretary-utils.js";
 const json = (data, status = 200, env = {}, requestOrigin = "") => new Response(JSON.stringify(data), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env, requestOrigin) }
@@ -1111,7 +1111,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       if(!reply||modelFailed) reply="🤖 منشی هوشمند مدیرینو: پیامتون رو دریافت کردم 🌹 برای اینکه راهنمایی اشتباه ندم، پیام رو برای بررسی مدیریت فرستادم. لطفاً کمی بیشتر توضیح بدید.";
       else if(!/^🤖/.test(reply)) reply="🤖 منشی هوشمند مدیرینو: "+reply;
     }
-    if(!intent.greeting&&firstReplyIntro&&reply) reply=reply.replace(/^🤖 منشی هوشمند مدیرینو:\s*/,"🤖 منشی هوشمند مدیرینو: "+firstReplyIntro);
+    reply=cleanBusinessReply(reply);\n    if(!intent.greeting&&firstReplyIntro&&reply) reply=firstReplyIntro+reply;
     if(!sent&&reply) sent=await sendBusinessText(reply);
     if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true},502,false);
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:sent.message_id,category,needs_human:needsHuman,model_failed:modelFailed});
