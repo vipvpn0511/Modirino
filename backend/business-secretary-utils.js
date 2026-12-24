@@ -71,11 +71,11 @@ export function buildNaturalBusinessReply(value) {
 }
 
 export function isCustomerMessageEcho(customerMessage, candidateReply) {
-  const normalize = value => normalizeBusinessText(value).replace(/[^\\p{L}\\p{N}]+/gu, "");
+  const normalize = value => normalizeBusinessText(value).replace(/[^\p{L}\p{N}]+/gu, "");
   const customer = normalize(customerMessage);
   const reply = normalize(candidateReply);
   if (customer.length >= 5 && reply.includes(customer)) return true;
-  const tokens = normalizeBusinessText(customerMessage).split(/[^\\p{L}\\p{N}]+/u).filter(token => token.length >= 3);
+  const tokens = normalizeBusinessText(customerMessage).split(/[^\p{L}\p{N}]+/u).filter(token => token.length >= 3);
   if (tokens.length < 2) return false;
   const unique = [...new Set(tokens)];
   const matched = unique.filter(token => normalizeBusinessText(candidateReply).includes(token));
