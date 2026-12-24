@@ -1134,6 +1134,13 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       reply="ممنون از ارسال رسید. رسید شما دریافت شد و بعداً توسط مدیر بررسی می‌شود. نتیجه پس از بررسی به شما اطلاع داده خواهد شد.";
     } else if(intent.asksDownload) {
       reply="لینک دانلود رسمی برنامه سارونت برای اندروید:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk\n\nاگر در نصب یا راه‌اندازی مشکلی داشتید، بفرمایید تا راهنمایی‌تان کنم.";
+    } else if(asksRenewal) {
+      // Renewal is always a human-review flow. Never let the model invent a plan,
+      // amount, payment instructions, or card number for a renewal request.
+      reply="درخواست تمدید شما دریافت شد و برای بررسی به مدیریت ارجاع می‌شود. مبلغ و مدت اشتراک پس از بررسی سوابق شما توسط مدیر اعلام خواهد شد. لطفاً تا اعلام مبلغ دقیق، واریزی انجام ندهید.";
+    } else if(asksPayment||asksPurchase) {
+      // Purchases and payment questions must not be answered with model-generated financial details.
+      reply="درخواست شما برای بررسی به مدیریت ارجاع شد. مبلغ و اطلاعات پرداخت پس از بررسی و اعلام مدیر در اختیارتان قرار می‌گیرد.";
     } else if(intent.greeting&&!priorAssistant) {
       reply="در خدمتم."; 
     } else if(parsed?.reply&&!modelFailed) {
@@ -1144,10 +1151,6 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       reply="حتماً، لینک رسمی دانلود اندروید سارونت اینه:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
     } else if(intent.asksFeatures) {
       reply="سارونت برای اندرویده و طبق اطلاعات سرویس، حجم اشتراک نامحدوده و Tunnel Mode هم داره. سرورهاش هم در چند کشور از جمله آلمان، فنلاند، هلند، انگلیس، آمریکا، ترکیه و فرانسه هستن. لینک دانلود:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
-    } else if(asksRenewal) {
-      reply="درخواست تمدید شما ثبت شد و برای بررسی به مدیریت ارجاع می‌شود. پس از بررسی، نتیجه از طرف مدیر به شما اطلاع داده خواهد شد. فعال‌سازی فقط پس از تأیید ایشان انجام می‌شود.";
-    } else if(asksPayment||asksPurchase) {
-      reply="از پیام شما سپاسگزاریم. درخواست برای بررسی به مدیریت ارجاع شد و نتیجه پس از بررسی به شما اطلاع داده می‌شود.";
     } else if(asksPrice) {
       reply="تعرفه اشتراک‌ها به شرح زیر است:\n• یک‌ماهه: ۲۰۰٬۰۰۰ تومان\n• دوماهه: ۴۰۰٬۰۰۰ تومان\n• سه‌ماهه: ۶۰۰٬۰۰۰ تومان\nثبت و فعال‌سازی اشتراک پس از بررسی و تأیید مدیریت انجام می‌شود.";
     } else if(needsHuman) {
