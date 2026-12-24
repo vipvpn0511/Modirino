@@ -1092,7 +1092,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       const card=getPaymentCardNumber(env);
       if(card) {
         const priceDetails=intent.asksAmount?"\n\nپلن‌ها: یک‌ماهه ۲۰۰ هزار تومان | دوماهه ۴۰۰ هزار تومان | سه‌ماهه ۶۰۰ هزار تومان.":"";
-        const caption="🤖 منشی هوشمند مدیرینو: "+firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+priceDetails+"\n\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
+        const caption=firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+priceDetails+"\n\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
         sent=await sendBusinessPhoto(PAYMENT_CARD_IMAGE,caption);
         if(!sent) sent=await sendBusinessText(caption);
       } else {
