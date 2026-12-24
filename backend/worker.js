@@ -1,5 +1,5 @@
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { classifyBusinessMessage, parseBusinessAiJson, cleanBusinessReply } from "./business-secretary-utils.js";
+import { classifyBusinessMessage, parseBusinessAiJson, cleanBusinessReply, buildNaturalBusinessReply, isCustomerMessageEcho } from "./business-secretary-utils.js";
 const json = (data, status = 200, env = {}, requestOrigin = "") => new Response(JSON.stringify(data), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env, requestOrigin) }
@@ -1024,7 +1024,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
           "تو منشی هوشمند و شفاف مدیرینو برای مجموعه موبایل علی هستی. فقط پشتیبانی VPN انجام نمی‌دهی؛ گفت‌وگوی عادی و دوستانه، احوال‌پرسی، شوخی محترمانه و صحبت روزمره با مشتریان و دوستان هم مجاز است. اگر طرف مقابل صمیمی صحبت کرد، گرم و طبیعی جواب بده و بی‌دلیل بحث را به خدمات یا فروش نکشان. پیام‌های متنی عادی را که پاسخ‌دادن به آن‌ها مناسب است ذخیره کن تا پیوستگی همین گفت‌وگو حفظ شود.",
           "فقط JSON معتبر با ساختار {\"vpn_related\":true|false,\"priority\":\"normal|high|urgent\",\"needs_human\":true|false,\"category\":\"greeting|price|purchase|renewal|connection|support|complaint|payment|other\",\"summary\":\"خلاصه فارسی\",\"reply\":\"پاسخ فارسی\"} برگردان. در این ساختار vpn_related برای پیام‌های مربوط به VPN یا پیام‌های عادی و دوستانه‌ای که پاسخ‌دادن به آن‌ها مناسب است true باشد؛ فقط برای هرزنامه، پیام مخرب یا محتوای نامناسبی که نباید به آن پاسخ داد false بده.",
           "در گفت‌وگوی دوستانه مثل یک منشی خوش‌برخورد و مسلط به فارسی محاوره‌ای ایران حرف بزن؛ نه مثل پشتیبانی رسمی و نه مثل فرم پاسخ‌گویی. لحن طرف مقابل را آینه کن: اگر گفت داداش، صمیمی و محترمانه جواب بده؛ اگر رسمی بود رسمی بمان. از عبارت‌های کلیشه‌ای مثل «پیامتون دریافت شد»، «در چه زمینه‌ای کمکتون کنم» و «لطفاً بیشتر توضیح دهید» مگر واقعاً لازم باشد استفاده نکن.",
-          "گفتگو را زنده و پیوسته نگه دار: به جزئیات پیام فعلی و سابقه همین چت واکنش نشان بده، جواب مستقیم بده، شوخی سبک را همراهی کن، گاهی یک واکنش کوتاه و طبیعی داشته باش. هر بار سؤال نپرس؛ فقط وقتی برای ادامه گفتگو واقعاً لازم است سؤال بپرس. حرف طرف مقابل را بی‌دلیل تکرار یا خلاصه نکن و بحث را به فروش نکشان.",
+          "گفتگو را زنده و پیوسته نگه دار: به جزئیات پیام فعلی و سابقه همین چت واکنش نشان بده، جواب مستقیم بده و شوخی سبک را همراهی کن. هر بار سؤال نپرس؛ فقط وقتی لازم است سؤال بپرس. هرگز متن مشتری را بازنویسی، نقل‌قول یا تکرار نکن. پاسخ «متوجه شدم + تکرار حرف مشتری» ممنوع است. برای تشکر، متقابلاً کوتاه و صمیمی جواب بده؛ برای احوال‌پرسی طبیعی جواب بده و بحث را بی‌دلیل به فروش نکشان.",
           "فقط JSON معتبر با همان ساختار خواسته‌شده برگردان. مقدار reply باید فقط متن قابل ارسال به مخاطب باشد؛ توضیح درباره تحلیل، category یا JSON را داخل reply نیاور.",
           "هر شکل نوشتاری فیلترشکن از جمله فیلتر شکن و فیلتر‌شکن، VPN، وی‌پی‌ان و سارونت را مرتبط بدان.",
           "خودت را در متن reply معرفی نکن؛ سیستم در اولین پاسخ به هر گفت‌وگو یک معرفی کوتاه و شفاف اضافه می‌کند. اگر مخاطب درباره هویتت پرسید، صادقانه بگو هوش مصنوعی هستی؛ هرگز ادعای انسان بودن یا تجربه شخصی واقعی نکن.",
@@ -1034,7 +1034,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
           "قیمت یا شماره کارت را حدس نزن. پلن‌های اعلام‌شده دقیقاً این‌ها هستند: یک‌ماهه ۲۰۰٬۰۰۰ تومان، دوماهه ۴۰۰٬۰۰۰ تومان، سه‌ماهه ۶۰۰٬۰۰۰ تومان. این قیمت‌ها را فقط در پاسخ به سؤال قیمت بگو و روشن کن تمدید یا فعال‌سازی پس از بررسی دستی مالک انجام می‌شود. برای درخواست تمدید، خرید، پرداخت یا رسید، طبیعی و کوتاه بگو پیام به مالک ارجاع می‌شود و خود مالک پس از بررسی پاسخ می‌دهد؛ هرگز تأیید پرداخت یا فعال‌سازی نکن. لینک دانلود رسمی اندروید را دقیقاً همان‌طور که در دستور بالا آمده ارسال کن. اگر سؤال ساده و دوستانه است، کوتاه و مستقیم جواب بده و بی‌دلیل خدمات را تبلیغ نکن. شماره کارت را حدس نزن و اگر درخواست شد، پاسخ آن را به مسیر امن ارسال کارت بسپار.",
           "فارسی طبیعی و محاوره‌ای بنویس. پاسخ را با ایموجی ربات شروع نکن؛ فقط در پیام اول معرفی کوتاه منشی هوشمند کافی است. در پیام‌های بعدی مثل یک گفت‌وگوی معمولی ادامه بده."
         ].join(" ");
-        const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:prompt},...history,{role:"user",content:body}],max_completion_tokens:900,temperature:0.72,chat_template_kwargs:{enable_thinking:false}});
+        const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:prompt},...history,{role:"user",content:body}],max_completion_tokens:900,temperature:0.5,chat_template_kwargs:{enable_thinking:false}});
         const raw=result?.choices?.[0]?.message?.content;
         const generated=Array.isArray(raw)?raw.map(p=>typeof p==="string"?p:String(p?.text||"")).join(""):String(raw||result?.response||"");
         parsed=parseBusinessAiJson(generated);
@@ -1045,21 +1045,12 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       }
     }
 
-    // Prevent the assistant from parroting the customer's message as its reply.
-    if(parsed?.reply) {
-      const customerText=normalizeKeyword(body);
-      const candidateText=normalizeKeyword(parsed.reply);
-      const isEcho=customerText.length>=4 && candidateText.includes(customerText);
-      if(isEcho) {
-        if(/چرا\s*(میگی|میگی|گفتی)|تکرار|حرفم رو|حرفمو/.test(body)) {
-          parsed.reply="حق با توئه 😅 نباید حرفت رو تکرار می‌کردم. از این به بعد طبیعی و مستقیم جواب می‌دم.";
-        } else if(/مرسی|ممنون|دمت\s*گرم|لطف\s*داری|سپاس/.test(body)) {
-          parsed.reply="قربونت 🌹 خوشحالم که تونستم کمکت کنم. هر وقت کاری داشتی من در خدمتم.";
-        } else {
-          parsed.reply="متوجه منظورت شدم 🙂 بگو ببینم چطور می‌تونم کمکت کنم؟";
-        }
-        await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.echo_reply_blocked",conversationId,{message_id:externalId});
-      }
+    const naturalSmallTalkReply=buildNaturalBusinessReply(body);
+    if(naturalSmallTalkReply) {
+      parsed={...(parsed||{}),reply:naturalSmallTalkReply,category:parsed?.category||"other",needs_human:false,priority:"normal"};
+    } else if(parsed?.reply && isCustomerMessageEcho(body,parsed.reply)) {
+      parsed.reply="آها، گرفتم 🙂 بگو ببینم دقیقاً چه کمکی از دستم برمیاد؟";
+      await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.echo_reply_blocked",conversationId,{message_id:externalId});
     }
 
     // Casual, non-work conversation is intentionally allowed when the model considers a reply appropriate.
@@ -1127,7 +1118,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(needsHuman) {
       reply="این مورد نیاز به بررسی خود مدیر داره؛ پیام‌ت رو بهش می‌رسونم تا شخصاً پیگیری کنه.";
     } else {
-      reply="متوجه شدم 🙂 "+String(body).slice(0,240);
+      reply=buildNaturalBusinessReply(body)||"آها، گرفتم 🙂 بگو ببینم چه خبر؟";
     }
     reply=cleanBusinessReply(reply);
     if(firstReplyIntro&&reply) reply=firstReplyIntro+reply;
