@@ -45,3 +45,11 @@ test("parses fenced and prefaced model JSON", () => {
   assert.deepEqual(parseBusinessAiJson('پاسخ:\n\x60\x60\x60json\n{"vpn_related":true}\n\x60\x60\x60'), { vpn_related: true });
   assert.equal(parseBusinessAiJson("not json"), null);
 });
+
+
+test("cleans forced bot branding while preserving the natural reply", async () => {
+  const { cleanBusinessReply } = await import("./business-secretary-utils.js");
+  assert.equal(cleanBusinessReply("🤖 منشی هوشمند مدیرینو: سلام داداش، خوبی؟"), "سلام داداش، خوبی؟");
+  assert.equal(cleanBusinessReply("منشی هوشمند مدیرینو: حتماً، الان لینک رو می‌فرستم."), "حتماً، الان لینک رو می‌فرستم.");
+  assert.equal(cleanBusinessReply("چه خبر؟ 🌹"), "چه خبر؟ 🌹");
+});
