@@ -42,3 +42,12 @@ export function parseBusinessAiJson(value) {
     return null;
   }
 }
+
+
+// Remove the forced bot-label prefix that made every outgoing message sound scripted.
+export function cleanBusinessReply(value) {
+  return String(value || "")
+    .replace(/^\s*(?:🤖\s*)?(?:منشی\s+هوشمند\s+مدیرینو\s*[:：،-]\s*)+/u, "")
+    .replace(/^\s*🤖\s*/u, "")
+    .trim();
+}
