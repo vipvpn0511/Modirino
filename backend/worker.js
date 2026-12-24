@@ -1031,8 +1031,10 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const needsModel=Boolean(message.text)&&Boolean(env.AI)&&!intent.asksCard&&!mediaLooksLikeReceipt;
     if(needsModel&&settings?.enabled&&connection.can_reply) {
       try {
-        const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
+        const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 16").bind(conversationId).all();
         const history=(recent.results||[]).reverse().map(row=>({role:row.direction==="out"?"assistant":"user",content:String(row.body||"").slice(0,1000)}));
+        const customerProfile=await env.DB.prepare("SELECT service_plan,status,tags,notes FROM customer_profiles WHERE conversation_id=?").bind(conversationId).first();
+        const customerContext=customerProfile?`اطلاعات ثبت‌شده همین مشتری (فقط زمینه کمکی؛ وضعیت مالی را از آن نتیجه‌گیری نکن): پلن=${customerProfile.service_plan||"نامشخص"}؛ وضعیت=${customerProfile.status||"نامشخص"}؛ برچسب‌ها=${customerProfile.tags||"ندارد"}؛ یادداشت مدیر=${customerProfile.notes||"ندارد"}.`:"برای این مشتری پروفایل تکمیلی ثبت نشده است؛ از اطلاعات سایر مشتریان استفاده نکن.";
         const prompt=[
           "تو منشی هوشمند و شفاف مدیرینو برای مجموعه موبایل علی هستی. فقط پشتیبانی VPN انجام نمی‌دهی؛ گفت‌وگوی عادی و دوستانه، احوال‌پرسی، شوخی محترمانه و صحبت روزمره با مشتریان و دوستان هم مجاز است. اگر طرف مقابل صمیمی صحبت کرد، گرم و طبیعی جواب بده و بی‌دلیل بحث را به خدمات یا فروش نکشان. پیام‌های متنی عادی را که پاسخ‌دادن به آن‌ها مناسب است ذخیره کن تا پیوستگی همین گفت‌وگو حفظ شود.",
           "فقط JSON معتبر با ساختار {\"vpn_related\":true|false,\"priority\":\"normal|high|urgent\",\"needs_human\":true|false,\"category\":\"greeting|price|purchase|renewal|connection|support|complaint|payment|other\",\"summary\":\"خلاصه فارسی\",\"reply\":\"پاسخ فارسی\"} برگردان. در این ساختار vpn_related برای پیام‌های مربوط به VPN یا پیام‌های عادی و دوستانه‌ای که پاسخ‌دادن به آن‌ها مناسب است true باشد؛ فقط برای هرزنامه، پیام مخرب یا محتوای نامناسبی که نباید به آن پاسخ داد false بده.",
@@ -1045,7 +1047,10 @@ async function processBusinessTelegramUpdate(env,update,respond) {
           "برای لینک دانلود سارونت، لینک رسمی اندروید را دقیقاً ارسال کن: https://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk .",
           "سارونت طبق اطلاعات سرویس دارای اشتراک با حجم نامحدود، Tunnel Mode و سرورهای آلمان، فنلاند، هلند، بریتانیا، آمریکا، ترکیه و فرانسه است؛ درباره سرعت، امنیت یا IP ثابت تضمین نده.",
           "قیمت یا شماره کارت را حدس نزن. پلن‌های اعلام‌شده دقیقاً این‌ها هستند: یک‌ماهه ۲۰۰٬۰۰۰ تومان، دوماهه ۴۰۰٬۰۰۰ تومان، سه‌ماهه ۶۰۰٬۰۰۰ تومان. این قیمت‌ها را فقط در پاسخ به سؤال قیمت بگو و روشن کن تمدید یا فعال‌سازی پس از بررسی دستی مالک انجام می‌شود. برای درخواست تمدید، خرید، پرداخت یا رسید، طبیعی و کوتاه بگو پیام به مالک ارجاع می‌شود و خود مالک پس از بررسی پاسخ می‌دهد؛ هرگز تأیید پرداخت یا فعال‌سازی نکن. لینک دانلود رسمی اندروید را دقیقاً همان‌طور که در دستور بالا آمده ارسال کن. اگر سؤال ساده و دوستانه است، کوتاه و مستقیم جواب بده و بی‌دلیل خدمات را تبلیغ نکن. شماره کارت را حدس نزن و اگر درخواست شد، پاسخ آن را به مسیر امن ارسال کارت بسپار.",
-          "فارسی طبیعی و محاوره‌ای بنویس. پاسخ را با ایموجی ربات شروع نکن؛ فقط در پیام اول معرفی کوتاه منشی هوشمند کافی است. در پیام‌های بعدی مثل یک گفت‌وگوی معمولی ادامه بده."
+          "فارسی طبیعی و محاوره‌ای بنویس. پاسخ را با ایموجی ربات شروع نکن؛ فقط در پیام اول معرفی کوتاه منشی هوشمند کافی است. در پیام‌های بعدی مثل یک گفت‌وگوی معمولی ادامه بده.",
+          "بانک دانش قطعی سارونت: لینک رسمی دانلود اندروید https://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk ؛ اشتراک یک‌ماهه ۲۰۰٬۰۰۰، دوماهه ۴۰۰٬۰۰۰ و سه‌ماهه ۶۰۰٬۰۰۰ تومان؛ ویژگی‌های اعلام‌شده: حجم نامحدود اشتراک، Tunnel Mode و سرورهای آلمان، فنلاند، هلند، بریتانیا، آمریکا، ترکیه و فرانسه. اطلاعات خارج از این فهرست را حدس نزن. درخواست صرف لینک دانلود را مستقیماً با لینک پاسخ بده و درباره خرید یا تمدید سؤال نکن.",
+          "برای هر پیام ابتدا نیت اصلی را تشخیص بده. دانلود=لینک مستقیم؛ قیمت=تعرفه قطعی؛ تمدید/خرید/پرداخت=ارجاع به مدیر؛ رسید=فقط دریافت و بررسی بعدی؛ مشکل فنی پیچیده/شکایت/بازپرداخت=ارجاع انسانی؛ گفت‌وگوی عادی=پاسخ دوستانه بدون تبلیغ خدمات. اگر درخواست روشن است سؤال اضافه نپرس.",
+          customerContext
         ].join(" ");
         const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:prompt},...history,{role:"user",content:body}],max_completion_tokens:900,temperature:0.5,chat_template_kwargs:{enable_thinking:false}});
         const raw=result?.choices?.[0]?.message?.content;
