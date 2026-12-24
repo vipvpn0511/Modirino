@@ -1121,6 +1121,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       }
     } else if(mediaLooksLikeReceipt) {
       reply="ممنون از ارسال رسید. رسید شما دریافت شد و بعداً توسط مدیر بررسی می‌شود. نتیجه پس از بررسی به شما اطلاع داده خواهد شد.";
+    } else if(intent.asksDownload) {
+      reply="لینک دانلود رسمی برنامه سارونت برای اندروید:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk\n\nاگر در نصب یا راه‌اندازی مشکلی داشتید، بفرمایید تا راهنمایی‌تان کنم.";
     } else if(intent.greeting&&!priorAssistant) {
       reply="در خدمتم."; 
     } else if(parsed?.reply&&!modelFailed) {
