@@ -68,10 +68,13 @@ export default {
       const input = String(data.text || data.prompt || "").trim().slice(0, 8000);
       if (!input) return respond({ ok: false, error: "text_required" }, 400);
       if ((mode === "chat" || mode === "reply") && isCardNumberRequest(input)) {
-        const cardNumber = getPaymentCardNumber(env);
-        if (!cardNumber) return respond({ok:false,error:"payment_card_secret_not_configured"},503);
-        await audit(env, actor, "ai.payment_card.reply", "assistant", { source: "fixed_payment_information" });
-        return respond({ ok: true, mode, answer: formatPaymentCardNumber(cardNumber), payment_card: { number: cardNumber, image: PAYMENT_CARD_IMAGE } });
+        await audit(env, actor, "ai.payment_card.reply", "assistant", { source: "public_payment_card_image" });
+        return respond({
+          ok: true,
+          mode,
+          answer: "اطلاعات کارت پرداخت در تصویر زیر قرار دارد. پس از واریز، لطفاً رسید را ارسال کنید؛ بررسی پرداخت و فعال‌سازی اشتراک توسط مدیر انجام می‌شود.",
+          payment_card: { image: PAYMENT_CARD_IMAGE }
+        });
       }
       if (!env.AI) return respond({ ok: false, error: "ai_binding_not_configured" }, 503);
       const history = Array.isArray(data.history) ? data.history.slice(-8).filter(x => ["user", "assistant"].includes(x?.role) && typeof x?.content === "string").map(x => ({ role: x.role, content: x.content.slice(0, 1800) })) : [];
