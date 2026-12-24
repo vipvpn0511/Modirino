@@ -24,7 +24,7 @@ export function classifyBusinessMessage(value) {
   const asksPurchase = /خرید|تهیه|فعال\s*سازی/i.test(text) && hasServiceContext;
   const asksDuration = /چند\s*ماهه|چند\s*ماه\s*(?:هست|دارین|دارید|می?شه|می?باشد)|پلن|مدت\s*(?:اشتراک|سرویس)|یک\s*ماهه|دو\s*ماهه|سه\s*ماهه/i.test(text);
   const asksAmount = /مبلغ|قیمت|هزینه|تعرفه|چند\s*تومن|چقدر\s*(?:میشه|هست)/i.test(text);
-  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || asksPayment || asksCard || asksDuration || greeting;
+  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || asksPayment || asksCard || ((asksDuration || asksAmount) && hasServiceContext);
   return { text, mentionsVpn, greeting, asksDownload, asksFeatures, asksRenewal, asksCard, asksPayment, asksPurchase, asksDuration, asksAmount, hasServiceContext, explicitVpnRelated };
 }
 
