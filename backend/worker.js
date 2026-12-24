@@ -1014,7 +1014,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
 
     let parsed=null;
     let modelFailed=false;
-    const needsModel=!intent.greeting&&!intent.asksDownload&&!intent.asksFeatures&&!intent.asksRenewal&&!intent.asksPayment&&!intent.asksCard&&!intent.asksPurchase&&!intent.asksDuration&&!mediaLooksLikeReceipt&&Boolean(message.text)&&Boolean(env.AI);
+    const needsModel=Boolean(message.text)&&Boolean(env.AI)&&!intent.asksCard&&!mediaLooksLikeReceipt;
     if(needsModel&&!paused&&settings?.enabled&&connection.can_reply) {
       try {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
@@ -1030,7 +1030,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
           "درخواست تمدید، خرید، پرداخت، رسید، بازپرداخت، شکایت یا موضوع امنیتی را برای بررسی انسانی علامت بزن. هرگز پرداخت یا شارژ را تأیید نکن؛ پرداخت و فعال‌سازی فقط بعد از بررسی دستی مالک انجام می‌شود.",
           "برای لینک دانلود سارونت، لینک رسمی اندروید را دقیقاً ارسال کن: https://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk .",
           "سارونت طبق اطلاعات سرویس دارای اشتراک با حجم نامحدود، Tunnel Mode و سرورهای آلمان، فنلاند، هلند، بریتانیا، آمریکا، ترکیه و فرانسه است؛ درباره سرعت، امنیت یا IP ثابت تضمین نده.",
-          "قیمت یا شماره کارت را حدس نزن. قیمت نهایی را مدیریت تأیید می‌کند. اگر شماره کارت خواسته شد، فقط از پاسخ قطعی مدیریت استفاده کن.",
+          "قیمت یا شماره کارت را حدس نزن. پلن‌های اعلام‌شده دقیقاً این‌ها هستند: یک‌ماهه ۲۰۰٬۰۰۰ تومان، دوماهه ۴۰۰٬۰۰۰ تومان، سه‌ماهه ۶۰۰٬۰۰۰ تومان. این قیمت‌ها را فقط در پاسخ به سؤال قیمت بگو و روشن کن تمدید یا فعال‌سازی پس از بررسی دستی مالک انجام می‌شود. برای درخواست تمدید، خرید، پرداخت یا رسید، طبیعی و کوتاه بگو پیام به مالک ارجاع می‌شود و خود مالک پس از بررسی پاسخ می‌دهد؛ هرگز تأیید پرداخت یا فعال‌سازی نکن. لینک دانلود رسمی اندروید را دقیقاً همان‌طور که در دستور بالا آمده ارسال کن. اگر سؤال ساده و دوستانه است، کوتاه و مستقیم جواب بده و بی‌دلیل خدمات را تبلیغ نکن. شماره کارت را حدس نزن و اگر درخواست شد، پاسخ آن را به مسیر امن ارسال کارت بسپار.",
           "فارسی طبیعی و محاوره‌ای بنویس. پاسخ را با ایموجی ربات شروع نکن؛ فقط در پیام اول معرفی کوتاه منشی هوشمند کافی است. در پیام‌های بعدی مثل یک گفت‌وگوی معمولی ادامه بده."
         ].join(" ");
         const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:prompt},...history,{role:"user",content:body}],max_completion_tokens:900,temperature:0.72,chat_template_kwargs:{enable_thinking:false}});
@@ -1082,22 +1082,22 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const firstReplyIntro=priorAssistant?"":"من دستیار هوش مصنوعی موبایل علی هستم و صاحب مجموعه فعلاً آنلاین نیست. ";
     let reply="";
     let sent=null;
-    if(intent.greeting) {
-      reply="🤖 منشی هوشمند مدیرینو: سلام، خوش اومدید 🌹 من منشی هوشمند و دستیار هوش مصنوعی موبایل علی هستم. صاحب مجموعه فعلاً آنلاین نیست؛ می‌تونم درباره خدمات و فیلترشکن راهنمایی‌تون کنم.";
-    } else if(intent.asksDownload) {
-      reply="🤖 منشی هوشمند مدیرینو: حتماً 🌹 لینک رسمی دانلود اندروید سارونت:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk\nاگر نصبش کردید و برای اتصال راهنمایی خواستید، همین‌جا بگید تا قدم‌به‌قدم کمکتون کنم.";
-    } else if(intent.asksFeatures) {
-      reply="🤖 منشی هوشمند مدیرینو: سارونت یک فیلترشکن اندرویدی است. طبق اطلاعات سرویس، اشتراک با حجم نامحدود، Tunnel Mode و سرورهایی در آلمان، فنلاند، هلند، بریتانیا، آمریکا، ترکیه و فرانسه ارائه می‌کند و برای وب‌گردی و ترید معرفی شده است. عملکرد هر سرور ممکن است متفاوت باشد.\nلینک دانلود اندروید:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk\nگوشی‌تون اندرویده؟";
-    } else if(asksCard) {
+    if(asksCard) {
       const card=getPaymentCardNumber(env);
       if(card) {
-        const priceDetails=intent.asksAmount?"\n\nپلن‌ها: یک‌ماهه ۲۰۰ هزار تومان | دوماهه ۴۰۰ هزار تومان | سه‌ماهه ۶۰۰ هزار تومان.":"";
-        const caption=firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+priceDetails+"\n\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
+        const priceDetails=intent.asksAmount?"\\n\\nپلن‌ها: یک‌ماهه ۲۰۰ هزار تومان | دوماهه ۴۰۰ هزار تومان | سه‌ماهه ۶۰۰ هزار تومان.":"";
+        const caption=firstReplyIntro+"شماره کارت جهت واریز:\\n"+formatPaymentCardNumber(card)+priceDetails+"\\n\\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
         sent=await sendBusinessPhoto(PAYMENT_CARD_IMAGE,caption);
         if(!sent) sent=await sendBusinessText(caption);
       } else {
-        reply="🤖 منشی هوشمند مدیرینو: اطلاعات پرداخت فعلاً در دسترس نیست 🌹 پیام شما برای مدیریت ارسال شد تا شماره کارت را اعلام کنند.";
+        reply="اطلاعات پرداخت فعلاً در دسترس نیست؛ پیام‌تون رو به مدیریت می‌رسونم تا شماره کارت رو اعلام کنن.";
       }
+    } else if(parsed?.reply&&!modelFailed) {
+      reply=String(parsed.reply).trim().slice(0,3000);
+    } else if(intent.greeting) {
+      reply="🤖 منشی هوشمند مدیرینو: حتماً 🌹 لینک رسمی دانلود اندروید سارونت:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk\nاگر نصبش کردید و برای اتصال راهنمایی خواستید، همین‌جا بگید تا قدم‌به‌قدم کمکتون کنم.";
+    } else if(intent.asksFeatures) {
+      reply="🤖 منشی هوشمند مدیرینو: سارونت یک فیلترشکن اندرویدی است. طبق اطلاعات سرویس، اشتراک با حجم نامحدود، Tunnel Mode و سرورهایی در آلمان، فنلاند، هلند، بریتانیا، آمریکا، ترکیه و فرانسه ارائه می‌کند و برای وب‌گردی و ترید معرفی شده است. عملکرد هر سرور ممکن است متفاوت باشد.\nلینک دانلود اندروید:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk\nگوشی‌تون اندرویده؟";
     } else if(asksRenewal) {
       reply="🤖 منشی هوشمند مدیرینو: درخواست تمدیدتون دریافت شد 🌹 بعد از بررسی توسط مدیریت انجام می‌شه و خود مدیر شخصاً بهتون پاسخ می‌ده. من هیچ تمدیدی رو خودکار تأیید یا فعال نمی‌کنم.";
     } else if(asksPayment||mediaLooksLikeReceipt||asksPurchase) {
@@ -1112,7 +1112,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       else if(!/^🤖/.test(reply)) reply="🤖 منشی هوشمند مدیرینو: "+reply;
     }
     reply=cleanBusinessReply(reply);
-    if(!intent.greeting&&firstReplyIntro&&reply) reply=firstReplyIntro+reply;
+    if(firstReplyIntro&&reply) reply=firstReplyIntro+reply;
     if(!sent&&reply) sent=await sendBusinessText(reply);
     if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true},502,false);
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:sent.message_id,category,needs_human:needsHuman,model_failed:modelFailed});
