@@ -1052,9 +1052,11 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const receiptWords=/رسید|واریز|پرداخت|فیش|کارت به کارت|تراکنش موفق|واریز کردم|پرداخت کردم/.test(normalizeKeyword(body));
     const paymentContext=previous?.direction==="out"&&/رسید|واریز|پرداخت|فیش|شماره کارت|کارت بانکی|مبلغ/.test(normalizeKeyword(previous.body||""));
     const mediaLooksLikeReceipt=Boolean(receiptWords||(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش/.test(normalizeKeyword(intent.text)))));
-    // Strict scope: only VPN/SaroNet, subscription, payment, renewal and support messages
-    // are eligible for an automated reply. Greetings and unrelated small talk are ignored.
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt;
+    // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
+    const normalizedBody=normalizeKeyword(body);
+    const isGreeting=!intent.explicitVpnRelated && body.length<=180 &&
+      /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر)(?:[\\s،,!؟؛.]|$)/.test(normalizedBody);
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||isGreeting;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
       return finish({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
@@ -1064,7 +1066,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     // The owner's own messages are handled above and never receive an AI reply.
     let parsed=null;
     let modelFailed=false;
-    const needsModel=Boolean(message.text)&&Boolean(env.AI)&&isRelevant&&!intent.asksCard&&!mediaLooksLikeReceipt;
+    const needsModel=Boolean(message.text)&&Boolean(env.AI)&&intent.explicitVpnRelated&&!intent.asksCard&&!mediaLooksLikeReceipt&&!isGreeting;
     if(needsModel&&settings?.enabled&&connection.can_reply) {
       try {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 16").bind(conversationId).all();
@@ -1119,7 +1121,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const asksCard=intent.asksCard;
     const needsHuman=asksRenewal||asksPayment||asksPurchase||asksPrice||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
     const priority=needsHuman?"high":(["normal","high","urgent"].includes(parsed?.priority)?parsed.priority:"normal");
-    const category=asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
+    const category=isGreeting?"other":asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
     const summary=String(parsed?.summary||body).slice(0,400);
     await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
       .bind(id(),conversationId,externalId,category,priority,needsHuman?1:0,summary).run();
@@ -1141,7 +1143,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const firstReplyIntro=hasAssistantIntro?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست. من به‌صورت هوشمند پاسخ‌گوی پرسش‌های مربوط به خدمات VPN و سارونت هستم.\n\n";
     let reply="";
     let sent=null;
-    if(asksCard) {
+    if(isGreeting) {
+      reply="سلام، وقتتون بخیر. من دستیار هوش مصنوعی مجموعه موبایل علی هستم؛ علی فعلاً آنلاین نیست. اگر درباره فیلترشکن سارونت، اشتراک یا پشتیبانی سؤالی دارید بفرمایید تا راهنمایی‌تون کنم.";
+    } else if(asksCard) {
       // The approved card artwork is a static public asset; do not gate image delivery
       // on PAYMENT_CARD_NUMBER, which is intentionally not required for this flow.
       const caption=firstReplyIntro+"تصویر کارت پرداخت در پیوست قرار دارد. پس از واریز، لطفاً رسید را همین‌جا ارسال کنید؛ بررسی پرداخت و فعال‌سازی فقط توسط مدیر انجام می‌شود.";
