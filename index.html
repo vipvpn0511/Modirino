@@ -1335,7 +1335,7 @@ async function aiSend(){
   pending.textContent=result.answer||"پاسخی دریافت نشد.";
   if(result.payment_card&&result.payment_card.image)appendPaymentCardPreview(pending,result.payment_card.image);
   if(aiMode==="chat"){aiHistory.push({role:"user",content:textValue},{role:"assistant",content:result.answer||""});aiHistory=aiHistory.slice(-8)}
- }catch(err){pending.textContent="خطا در اتصال به هوش مصنوعی: "+err.message}
+ }catch(err){pending.textContent=err.message==="payment_card_secret_not_configured"?"شماره کارت هنوز در تنظیمات امن سرور ثبت نشده است. لطفاً مدیر آن را در Cloudflare تنظیم کند.": "خطا در اتصال به هوش مصنوعی: "+err.message}
  finally{aiBusy=false;el("aiSend").disabled=false;el("aiLog").scrollTop=el("aiLog").scrollHeight;input.focus()}
 }
 el("aiClose").addEventListener("click",aiClose);
