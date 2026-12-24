@@ -1045,6 +1045,23 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       }
     }
 
+    // Prevent the assistant from parroting the customer's message as its reply.
+    if(parsed?.reply) {
+      const customerText=normalizeKeyword(body);
+      const candidateText=normalizeKeyword(parsed.reply);
+      const isEcho=customerText.length>=4 && candidateText.includes(customerText);
+      if(isEcho) {
+        if(/چرا\s*(میگی|میگی|گفتی)|تکرار|حرفم رو|حرفمو/.test(body)) {
+          parsed.reply="حق با توئه 😅 نباید حرفت رو تکرار می‌کردم. از این به بعد طبیعی و مستقیم جواب می‌دم.";
+        } else if(/مرسی|ممنون|دمت\s*گرم|لطف\s*داری|سپاس/.test(body)) {
+          parsed.reply="قربونت 🌹 خوشحالم که تونستم کمکت کنم. هر وقت کاری داشتی من در خدمتم.";
+        } else {
+          parsed.reply="متوجه منظورت شدم 🙂 بگو ببینم چطور می‌تونم کمکت کنم؟";
+        }
+        await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.echo_reply_blocked",conversationId,{message_id:externalId});
+      }
+    }
+
     // Casual, non-work conversation is intentionally allowed when the model considers a reply appropriate.
     // The owner explicitly allows friendly non-work conversation in selected Business chats.
     // Do not let an uncertain AI relevance label silently discard ordinary text messages.
