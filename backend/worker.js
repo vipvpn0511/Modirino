@@ -1134,8 +1134,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       return finish({ok:true,stored:true,auto_reply:false,reason,assistant_enabled:Boolean(settings?.enabled),business_connection_enabled:Boolean(connection.is_enabled),can_reply:Boolean(connection.can_reply)});
     }
 
-    const priorAssistant=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body LIKE '%دستیار هوش مصنوعی موبایل علی%' LIMIT 1").bind(conversationId).first();
-    const firstReplyIntro=priorAssistant?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست. من به‌صورت هوشمند پاسخ‌گوی پرسش‌های مربوط به خدمات VPN و سارونت هستم.\n\n";
+    // Avoid SQLite LIKE on message bodies: D1 may reject complex LIKE patterns.\n    // Fetch a small recent window and perform the exact substring check in JavaScript.\n    const recentAssistantMessages=await env.DB.prepare("SELECT body FROM messages WHERE conversation_id=? AND direction='out' ORDER BY sent_at DESC LIMIT 50").bind(conversationId).all();\n    const hasAssistantIntro=(recentAssistantMessages.results||[]).some(row=>String(row.body||"").includes("دستیار هوش مصنوعی موبایل علی"));\n    const firstReplyIntro=hasAssistantIntro?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست. من به‌صورت هوشمند پاسخ‌گوی پرسش‌های مربوط به خدمات VPN و سارونت هستم.\n\n";
     let reply="";
     let sent=null;
     if(asksCard) {
