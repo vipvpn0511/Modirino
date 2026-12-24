@@ -1009,7 +1009,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       message.audio?{type:"audio",file_id:message.audio.file_id,file_name:message.audio.file_name||null,mime_type:message.audio.mime_type||"audio/mpeg",file_size:message.audio.file_size||null}:
       message.voice?{type:"voice",file_id:message.voice.file_id,file_name:null,mime_type:"audio/ogg",file_size:message.voice.file_size||null}:null;
     const previous=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first();
-    const mediaLooksLikeReceipt=Boolean(media&&(/رسید|واریز|پرداخت|فیش/.test(intent.text)||(previous?.direction==="out"&&/رسید|واریز/.test(normalizeKeyword(previous.body||"")))));
+    const receiptWords=/رسید|واریز|پرداخت|فیش|کارت به کارت|تراکنش موفق|واریز کردم|پرداخت کردم/.test(normalizeKeyword(body));
+    const paymentContext=previous?.direction==="out"&&/رسید|واریز|پرداخت|فیش|شماره کارت|کارت بانکی|مبلغ/.test(normalizeKeyword(previous.body||""));
+    const mediaLooksLikeReceipt=Boolean(receiptWords||(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش/.test(normalizeKeyword(intent.text)))));
     const settings=await env.DB.prepare("SELECT enabled,mode FROM business_ai_settings WHERE id=1").first();
     // Do not suppress customer replies because the owner previously sent a message.
     // The owner's own messages are handled above and never receive an AI reply.
@@ -1101,6 +1103,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       } else {
         reply="اطلاعات پرداخت فعلاً در دسترس نیست؛ پیام‌تون رو به مدیریت می‌رسونم تا شماره کارت رو اعلام کنن.";
       }
+    } else if(mediaLooksLikeReceipt) {
+      reply="ممنون از ارسال رسید. رسید شما دریافت شد و بعداً توسط مدیر بررسی می‌شود. نتیجه پس از بررسی به شما اطلاع داده خواهد شد.";
     } else if(intent.greeting&&!priorAssistant) {
       reply="در خدمتم."; 
     } else if(parsed?.reply&&!modelFailed) {
@@ -1113,8 +1117,6 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       reply="سارونت برای اندرویده و طبق اطلاعات سرویس، حجم اشتراک نامحدوده و Tunnel Mode هم داره. سرورهاش هم در چند کشور از جمله آلمان، فنلاند، هلند، انگلیس، آمریکا، ترکیه و فرانسه هستن. لینک دانلود:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
     } else if(asksRenewal) {
       reply="درخواست تمدید شما ثبت شد و برای بررسی به مدیریت ارجاع می‌شود. پس از بررسی، نتیجه از طرف مدیر به شما اطلاع داده خواهد شد. فعال‌سازی فقط پس از تأیید ایشان انجام می‌شود.";
-    } else if(mediaLooksLikeReceipt) {
-      reply="ممنون از ارسال رسید 🌹 رسید دریافت شد و در ادامه توسط مدیر بررسی می‌شود. نتیجه پس از بررسی به شما اطلاع داده خواهد شد.";
     } else if(asksPayment||asksPurchase) {
       reply="از پیام شما سپاسگزاریم. درخواست برای بررسی به مدیریت ارجاع شد و نتیجه پس از بررسی به شما اطلاع داده می‌شود.";
     } else if(asksPrice) {
