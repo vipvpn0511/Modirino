@@ -53,3 +53,25 @@ test("cleans forced bot branding while preserving the natural reply", async () =
   assert.equal(cleanBusinessReply("منشی هوشمند مدیرینو: حتماً، الان لینک رو می‌فرستم."), "حتماً، الان لینک رو می‌فرستم.");
   assert.equal(cleanBusinessReply("چه خبر؟ 🌹"), "چه خبر؟ 🌹");
 });
+
+
+test("answers thanks naturally without repeating customer words", async () => {
+  const { buildNaturalBusinessReply } = await import("./business-secretary-utils.js");
+  for (const phrase of ["مرسی دمت گرم", "ممنون", "دمت گرم", "دستت درد نکنه"]) {
+    const reply = buildNaturalBusinessReply(phrase);
+    assert.ok(reply && !reply.includes(phrase), phrase);
+  }
+});
+
+test("handles casual greetings and acknowledgements naturally", async () => {
+  const { buildNaturalBusinessReply } = await import("./business-secretary-utils.js");
+  assert.match(buildNaturalBusinessReply("خوبی داداش"), /خوبم/);
+  assert.match(buildNaturalBusinessReply("باشه"), /عالیه/);
+});
+
+test("detects copied customer wording despite punctuation", async () => {
+  const { isCustomerMessageEcho } = await import("./business-secretary-utils.js");
+  assert.equal(isCustomerMessageEcho("مرسی دمت گرم", "متوجه شدم 🙂 مرسی، دمت گرم"), true);
+  assert.equal(isCustomerMessageEcho("سلام داداش خوبی", "سلام داداش خوبی، متوجه شدم"), true);
+  assert.equal(isCustomerMessageEcho("سلام", "سلام، خوش اومدی"), false);
+});
