@@ -26,8 +26,8 @@
   <path d="M16 19h80M16 31h80M16 43h80M16 55h80" stroke="#06172c" stroke-width="5" stroke-linecap="round"/>
  </g>
  <g transform="translate(1000 248)" fill="none" stroke="url(#gold)" stroke-width="5"><path d="M0 24h90l-8-18H8zM14 24v90h62V24M27 24v90M45 24v90M63 24v90"/></g>
- <text x="600" y="405" text-anchor="middle" fill="#fff0b2" font-size="64" font-weight="700" letter-spacing="2">••••  ••••  ••••  ••••</text>
- <text x="600" y="475" text-anchor="middle" fill="#d8eaff" font-size="17" letter-spacing="5">PASARGAD PAYMENT CARD</text>
+ <text x="600" y="405" text-anchor="middle" fill="#fff0b2" font-size="54" font-weight="700" letter-spacing="1">5022 2915 5113 5526</text>
+ <text x="600" y="475" text-anchor="middle" fill="#d8eaff" font-size="24">به نام علی خزیمه</text>
  <g filter="url(#shadow)">
   <rect x="70" y="575" width="1060" height="125" rx="30" fill="url(#glass)" stroke="#4aaeff" stroke-opacity=".8" stroke-width="2"/>
  </g>
