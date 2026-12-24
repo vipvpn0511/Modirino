@@ -994,9 +994,10 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       const ownerBody=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
       await upsertConversation(0);
       await saveMessage("out","مالک مجموعه",ownerBody,externalId,sentAt,false);
-      await env.DB.prepare("INSERT INTO telegram_business_chat_control(peer_id,paused_until,updated_at) VALUES(?,datetime('now','+30 minutes'),CURRENT_TIMESTAMP) ON CONFLICT(peer_id) DO UPDATE SET paused_until=excluded.paused_until,updated_at=CURRENT_TIMESTAMP").bind(peerId).run();
-      await audit(env,{id:"owner",label:"مالک مجموعه"},"telegram.business.owner_takeover",conversationId,{message_id:externalId,paused_minutes:30});
-      return finish({ok:true,stored:true,owner_takeover:true,ai_paused_minutes:30});
+      // Owner messages are stored and returned without an AI reply. They must not pause replies to later customer messages.
+      await env.DB.prepare("DELETE FROM telegram_business_chat_control WHERE peer_id=?").bind(peerId).run();
+      await audit(env,{id:"owner",label:"مالک مجموعه"},"telegram.business.owner_message_saved",conversationId,{message_id:externalId});
+      return finish({ok:true,stored:true,owner_message:true,ai_paused:false});
     }
     if(sender.is_bot) return finish({ok:true,ignored:true,reason:"bot_message"});
 
@@ -1010,12 +1011,12 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const previous=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first();
     const mediaLooksLikeReceipt=Boolean(media&&(/رسید|واریز|پرداخت|فیش/.test(intent.text)||(previous?.direction==="out"&&/رسید|واریز/.test(normalizeKeyword(previous.body||"")))));
     const settings=await env.DB.prepare("SELECT enabled,mode FROM business_ai_settings WHERE id=1").first();
-    const paused=await env.DB.prepare("SELECT paused_until FROM telegram_business_chat_control WHERE peer_id=? AND paused_until>datetime('now')").bind(peerId).first();
-
+    // Do not suppress customer replies because the owner previously sent a message.
+    // The owner's own messages are handled above and never receive an AI reply.
     let parsed=null;
     let modelFailed=false;
     const needsModel=Boolean(message.text)&&Boolean(env.AI)&&!intent.asksCard&&!mediaLooksLikeReceipt;
-    if(needsModel&&!paused&&settings?.enabled&&connection.can_reply) {
+    if(needsModel&&settings?.enabled&&connection.can_reply) {
       try {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
         const history=(recent.results||[]).reverse().map(row=>({role:row.direction==="out"?"assistant":"user",content:String(row.body||"").slice(0,1000)}));
@@ -1074,8 +1075,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       .bind(id(),conversationId,externalId,category,priority,needsHuman?1:0,summary).run();
     await sendPushToAll(env,{title:(needsHuman?"⚠️ نیازمند بررسی · ":"VPN · ")+title,body:summary.slice(0,180),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-business-"+conversationId+"-"+externalId}).catch(error=>audit(env,{id:"system",label:"مدیرینو"},"push.business_delivery_failed",conversationId,{error:String(error?.message||error).slice(0,180)}));
 
-    if(paused||!settings?.enabled||!connection.can_reply) {
-      return finish({ok:true,stored:true,auto_reply:false,reason:paused?"owner_is_handling_chat":!settings?.enabled?"assistant_disabled":"can_reply_not_granted"});
+    if(!settings?.enabled||!connection.can_reply) {
+      return finish({ok:true,stored:true,auto_reply:false,reason:!settings?.enabled?"assistant_disabled":"can_reply_not_granted"});
     }
 
     const priorAssistant=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' LIMIT 1").bind(conversationId).first();
