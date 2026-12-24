@@ -1034,12 +1034,19 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const receiptWords=/رسید|واریز|پرداخت|فیش|کارت به کارت|تراکنش موفق|واریز کردم|پرداخت کردم/.test(normalizeKeyword(body));
     const paymentContext=previous?.direction==="out"&&/رسید|واریز|پرداخت|فیش|شماره کارت|کارت بانکی|مبلغ/.test(normalizeKeyword(previous.body||""));
     const mediaLooksLikeReceipt=Boolean(receiptWords||(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش/.test(normalizeKeyword(intent.text)))));
+    // Strict scope: only VPN/SaroNet, subscription, payment, renewal and support messages
+    // are eligible for an automated reply. Greetings and unrelated small talk are ignored.
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt;
+    if(!isRelevant) {
+      await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
+      return finish({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
+    }
     const settings=await env.DB.prepare("SELECT enabled,mode FROM business_ai_settings WHERE id=1").first();
     // Do not suppress customer replies because the owner previously sent a message.
     // The owner's own messages are handled above and never receive an AI reply.
     let parsed=null;
     let modelFailed=false;
-    const needsModel=Boolean(message.text)&&Boolean(env.AI)&&!intent.asksCard&&!mediaLooksLikeReceipt;
+    const needsModel=Boolean(message.text)&&Boolean(env.AI)&&isRelevant&&!intent.asksCard&&!mediaLooksLikeReceipt;
     if(needsModel&&settings?.enabled&&connection.can_reply) {
       try {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 16").bind(conversationId).all();
@@ -1047,8 +1054,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
         const customerProfile=await env.DB.prepare("SELECT service_plan,status,tags,notes FROM customer_profiles WHERE conversation_id=?").bind(conversationId).first();
         const customerContext=customerProfile?`اطلاعات ثبت‌شده همین مشتری (فقط زمینه کمکی؛ وضعیت مالی را از آن نتیجه‌گیری نکن): پلن=${customerProfile.service_plan||"نامشخص"}؛ وضعیت=${customerProfile.status||"نامشخص"}؛ برچسب‌ها=${customerProfile.tags||"ندارد"}؛ یادداشت مدیر=${customerProfile.notes||"ندارد"}.`:"برای این مشتری پروفایل تکمیلی ثبت نشده است؛ از اطلاعات سایر مشتریان استفاده نکن.";
         const prompt=[
-          "تو منشی هوشمند و شفاف مدیرینو برای مجموعه موبایل علی هستی. فقط پشتیبانی VPN انجام نمی‌دهی؛ گفت‌وگوی عادی و دوستانه، احوال‌پرسی، شوخی محترمانه و صحبت روزمره با مشتریان و دوستان هم مجاز است. اگر طرف مقابل صمیمی صحبت کرد، گرم و طبیعی جواب بده و بی‌دلیل بحث را به خدمات یا فروش نکشان. پیام‌های متنی عادی را که پاسخ‌دادن به آن‌ها مناسب است ذخیره کن تا پیوستگی همین گفت‌وگو حفظ شود.",
-          "فقط JSON معتبر با ساختار {\"vpn_related\":true|false,\"priority\":\"normal|high|urgent\",\"needs_human\":true|false,\"category\":\"greeting|price|purchase|renewal|connection|support|complaint|payment|other\",\"summary\":\"خلاصه فارسی\",\"reply\":\"پاسخ فارسی\"} برگردان. در این ساختار vpn_related برای پیام‌های مربوط به VPN یا پیام‌های عادی و دوستانه‌ای که پاسخ‌دادن به آن‌ها مناسب است true باشد؛ فقط برای هرزنامه، پیام مخرب یا محتوای نامناسبی که نباید به آن پاسخ داد false بده.",
+          "تو منشی هوشمند و شفاف مدیرینو برای مجموعه موبایل علی هستی. فقط به پیام‌های مرتبط با VPN، فیلترشکن سارونت، دانلود و نصب، امکانات و سرورها، اشتراک، تمدید، خرید، قیمت، پرداخت، رسید و مشکلات فنی سرویس پاسخ بده. به سلام و احوال‌پرسی، شوخی و گفت‌وگوی روزمره یا هر موضوع نامرتبط پاسخ نده؛ این پیام‌ها پیش از رسیدن به مدل فیلتر می‌شوند.",
+          "فقط JSON معتبر با ساختار {\"vpn_related\":true|false,\"priority\":\"normal|high|urgent\",\"needs_human\":true|false,\"category\":\"price|purchase|renewal|connection|support|complaint|payment|other\",\"summary\":\"خلاصه فارسی\",\"reply\":\"پاسخ فارسی\"} برگردان. فقط پیام‌های مرتبط با خدمات VPN را مرتبط بدان؛ اگر پیام به VPN یا اشتراک مربوط نیست vpn_related=false بده.",
           "در گفت‌وگوی دوستانه مثل یک منشی خوش‌برخورد و مسلط به فارسی محاوره‌ای ایران حرف بزن؛ نه مثل پشتیبانی رسمی و نه مثل فرم پاسخ‌گویی. لحن طرف مقابل را آینه کن: اگر گفت داداش، صمیمی و محترمانه جواب بده؛ اگر رسمی بود رسمی بمان. از عبارت‌های کلیشه‌ای مثل «پیامتون دریافت شد»، «در چه زمینه‌ای کمکتون کنم» و «لطفاً بیشتر توضیح دهید» مگر واقعاً لازم باشد استفاده نکن.",
           "گفتگو را زنده و پیوسته نگه دار: به جزئیات پیام فعلی و سابقه همین چت واکنش نشان بده، جواب مستقیم بده و شوخی سبک را همراهی کن. هر بار سؤال نپرس؛ فقط وقتی لازم است سؤال بپرس. هرگز متن مشتری را بازنویسی، نقل‌قول یا تکرار نکن. پاسخ «متوجه شدم + تکرار حرف مشتری» ممنوع است. برای تشکر، متقابلاً کوتاه و صمیمی جواب بده؛ برای احوال‌پرسی طبیعی جواب بده و بحث را بی‌دلیل به فروش نکشان.",
           "فقط JSON معتبر با همان ساختار خواسته‌شده برگردان. مقدار reply باید فقط متن قابل ارسال به مخاطب باشد؛ توضیح درباره تحلیل، category یا JSON را داخل reply نیاور.",
@@ -1074,21 +1081,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       }
     }
 
-    const naturalSmallTalkReply=buildNaturalBusinessReply(body);
-    if(naturalSmallTalkReply) {
-      parsed={...(parsed||{}),reply:naturalSmallTalkReply,category:parsed?.category||"other",needs_human:false,priority:"normal"};
-    } else if(parsed?.reply && isCustomerMessageEcho(body,parsed.reply)) {
-      parsed.reply="آها، گرفتم 🙂 بگو ببینم دقیقاً چه کمکی از دستم برمیاد؟";
+    if(parsed?.reply && isCustomerMessageEcho(body,parsed.reply)) {
+      parsed.reply="برای راهنمایی دقیق‌تر درباره سرویس سارونت، لطفاً بفرمایید مشکل شما مربوط به اتصال، نصب یا اشتراک است؟";
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.echo_reply_blocked",conversationId,{message_id:externalId});
-    }
-
-    // Casual, non-work conversation is intentionally allowed when the model considers a reply appropriate.
-    // The owner explicitly allows friendly non-work conversation in selected Business chats.
-    // Do not let an uncertain AI relevance label silently discard ordinary text messages.
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||Boolean(message.text);
-    if(!isRelevant) {
-      await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:modelFailed});
-      return finish({ok:true,stored:false,auto_reply:false,reason:modelFailed?"classification_unavailable":"not_vpn_related"});
     }
 
     await upsertConversation(0);
@@ -1116,8 +1111,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       return finish({ok:true,stored:true,auto_reply:false,reason:!settings?.enabled?"assistant_disabled":"can_reply_not_granted"});
     }
 
-    const priorAssistant=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' LIMIT 1").bind(conversationId).first();
-    const firstReplyIntro=priorAssistant?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست، اما من اینجا هستم و پاسخ‌گوی شما هستم.\n\n";
+    const priorAssistant=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body LIKE '%دستیار هوش مصنوعی موبایل علی%' LIMIT 1").bind(conversationId).first();
+    const firstReplyIntro=priorAssistant?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست. من به‌صورت هوشمند پاسخ‌گوی پرسش‌های مربوط به خدمات VPN و سارونت هستم.\n\n";
     let reply="";
     let sent=null;
     if(asksCard) {
@@ -1140,12 +1135,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(asksPayment||asksPurchase) {
       // Purchases and payment questions must not be answered with model-generated financial details.
       reply="درخواست شما برای بررسی به مدیریت ارجاع شد. مبلغ و اطلاعات پرداخت پس از بررسی و اعلام مدیر در اختیارتان قرار می‌گیرد.";
-    } else if(intent.greeting) {
-      reply="مرسی داداش، خوبم 😊 تو خوبی؟";
     } else if(parsed?.reply&&!modelFailed) {
       reply=String(parsed.reply).trim().slice(0,3000);
-    } else if(intent.greeting) {
-      reply="سلام، خوش اومدی. در خدمتم.";
     } else if(intent.asksDownload) {
       reply="حتماً، لینک رسمی دانلود اندروید سارونت اینه:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
     } else if(intent.asksFeatures) {
@@ -1155,7 +1146,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(needsHuman) {
       reply="این مورد نیازمند بررسی مدیریت است. پیام شما ارجاع داده شد و پس از بررسی، نتیجه اطلاع‌رسانی می‌شود.";
     } else {
-      reply=buildNaturalBusinessReply(body)||"آها، گرفتم 🙂 بگو ببینم چه خبر؟";
+      reply="پیام شما به موضوع خدمات VPN مربوط نیست و برای همین پاسخ خودکار ارسال نمی‌شود.";
     }
     reply=cleanBusinessReply(reply);
     if(firstReplyIntro&&reply) reply=firstReplyIntro+reply;
