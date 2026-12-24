@@ -1117,18 +1117,17 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     }
 
     const priorAssistant=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' LIMIT 1").bind(conversationId).first();
-    const firstReplyIntro=priorAssistant?"":"من دستیار هوش مصنوعی موبایل علی هستم و صاحب مجموعه فعلاً آنلاین نیست. ";
+    const firstReplyIntro=priorAssistant?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست، اما من اینجا هستم و پاسخ‌گوی شما هستم.\n\n";
     let reply="";
     let sent=null;
     if(asksCard) {
-      const card=getPaymentCardNumber(env);
-      if(card) {
-        const priceDetails=intent.asksAmount?"\n\nپلن‌ها: یک‌ماهه ۲۰۰ هزار تومان | دوماهه ۴۰۰ هزار تومان | سه‌ماهه ۶۰۰ هزار تومان.":"";
-        const caption=firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+priceDetails+"\n\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
-        sent=await sendBusinessPhoto(PAYMENT_CARD_IMAGE,caption);
-        if(!sent) sent=await sendBusinessText(caption);
-      } else {
-        reply="اطلاعات پرداخت فعلاً در دسترس نیست؛ پیام‌تون رو به مدیریت می‌رسونم تا شماره کارت رو اعلام کنن.";
+      // The approved card artwork is a static public asset; do not gate image delivery
+      // on PAYMENT_CARD_NUMBER, which is intentionally not required for this flow.
+      const caption=firstReplyIntro+"تصویر کارت پرداخت در پیوست قرار دارد. پس از واریز، لطفاً رسید را همین‌جا ارسال کنید؛ بررسی پرداخت و فعال‌سازی فقط توسط مدیر انجام می‌شود.";
+      sent=await sendBusinessPhoto(PAYMENT_CARD_IMAGE,caption);
+      if(!sent) {
+        const fallback="در ارسال تصویر کارت مشکلی پیش آمد؛ درخواست شما به مدیریت ارجاع شد تا اطلاعات پرداخت را برایتان ارسال کند.";
+        sent=await sendBusinessText((firstReplyIntro||"")+fallback);
       }
     } else if(mediaLooksLikeReceipt) {
       reply="ممنون از ارسال رسید. رسید شما دریافت شد و بعداً توسط مدیر بررسی می‌شود. نتیجه پس از بررسی به شما اطلاع داده خواهد شد.";
@@ -1141,8 +1140,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(asksPayment||asksPurchase) {
       // Purchases and payment questions must not be answered with model-generated financial details.
       reply="درخواست شما برای بررسی به مدیریت ارجاع شد. مبلغ و اطلاعات پرداخت پس از بررسی و اعلام مدیر در اختیارتان قرار می‌گیرد.";
-    } else if(intent.greeting&&!priorAssistant) {
-      reply="در خدمتم."; 
+    } else if(intent.greeting) {
+      reply="مرسی داداش، خوبم 😊 تو خوبی؟";
     } else if(parsed?.reply&&!modelFailed) {
       reply=String(parsed.reply).trim().slice(0,3000);
     } else if(intent.greeting) {
