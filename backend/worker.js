@@ -968,21 +968,29 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       if(inserted&&incrementUnread) await env.DB.prepare("UPDATE conversations SET unread_count=unread_count+1 WHERE id=?").bind(conversationId).run();
       return inserted;
     };
+    let lastTelegramSendError=null;
     const sendBusinessText=async(text)=>{
-      const response=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
-        method:"POST",headers:{"content-type":"application/json"},
-        body:JSON.stringify({business_connection_id:connectionId,chat_id:peerId,text})
-      });
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok||!data.ok) {
-        await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.send_failed",conversationId,{http_status:response.status,description:data.description||""});
+      try {
+        const response=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
+          method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({business_connection_id:connectionId,chat_id:peerId,text})
+        });
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||!data.ok) {
+          lastTelegramSendError={http_status:response.status,description:String(data.description||"Telegram sendMessage failed").slice(0,240),error_code:data.error_code||null};
+          await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.send_failed",conversationId,lastTelegramSendError);
+          return null;
+        }
+        const out=data.result||{};
+        const outAt=new Date((out.date||Math.floor(Date.now()/1000))*1000).toISOString();
+        await saveMessage("out","منشی هوشمند مدیرینو",text,"biz-ai-"+String(out.message_id||id()),outAt,false);
+        await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(outAt,conversationId).run();
+        return out;
+      } catch(error) {
+        lastTelegramSendError={description:String(error?.message||error).slice(0,240),network_error:true};
+        await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.send_failed",conversationId,lastTelegramSendError);
         return null;
       }
-      const out=data.result||{};
-      const outAt=new Date((out.date||Math.floor(Date.now()/1000))*1000).toISOString();
-      await saveMessage("out","منشی هوشمند مدیرینو",text,"biz-ai-"+String(out.message_id||id()),outAt,false);
-      await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(outAt,conversationId).run();
-      return out;
     };
     const sendBusinessPhoto=async(photo,caption)=>{
       const response=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendPhoto",{
@@ -1111,7 +1119,12 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     await sendPushToAll(env,{title:(needsHuman?"⚠️ نیازمند بررسی · ":"VPN · ")+title,body:summary.slice(0,180),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-business-"+conversationId+"-"+externalId}).catch(error=>audit(env,{id:"system",label:"مدیرینو"},"push.business_delivery_failed",conversationId,{error:String(error?.message||error).slice(0,180)}));
 
     if(!settings?.enabled||!connection.can_reply) {
-      return finish({ok:true,stored:true,auto_reply:false,reason:!settings?.enabled?"assistant_disabled":"can_reply_not_granted"});
+      const reason=!settings?.enabled?"assistant_disabled":"can_reply_not_granted";
+      await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.reply_blocked",conversationId,{
+        reason,assistant_enabled:Boolean(settings?.enabled),business_connection_enabled:Boolean(connection.is_enabled),
+        can_reply:Boolean(connection.can_reply),connection_id:connectionId
+      });
+      return finish({ok:true,stored:true,auto_reply:false,reason,assistant_enabled:Boolean(settings?.enabled),business_connection_enabled:Boolean(connection.is_enabled),can_reply:Boolean(connection.can_reply)});
     }
 
     const priorAssistant=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body LIKE '%دستیار هوش مصنوعی موبایل علی%' LIMIT 1").bind(conversationId).first();
@@ -1154,7 +1167,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     reply=cleanBusinessReply(reply);
     if(firstReplyIntro&&reply) reply=firstReplyIntro+reply;
     if(!sent&&reply) sent=await sendBusinessText(reply);
-    if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true},502,false);
+    if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true,telegram_error:lastTelegramSendError},502,false);
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:sent.message_id,category,needs_human:needsHuman,model_failed:modelFailed});
     return finish({ok:true,stored:true,vpn_related:true,auto_reply:true,human_review:needsHuman,category});
   } catch(error) {
