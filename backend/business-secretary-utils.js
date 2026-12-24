@@ -13,7 +13,7 @@ export function classifyBusinessMessage(value) {
   const text = normalizeBusinessText(value);
   const mentionsVpn = /\bvpn\b|فیلتر\s*شکن|وی\s*پی\s*ان|سارونت|saronet|تونل|tunnel/i.test(text);
   const nameGreeting = /^(?:آقای\s+خزیمه|اقای\s+خزیمه|خزیمه|علی(?:\s+جان)?|علی جان|داداش)(?:\s+سلام)?[!！؟?.,،]*$/iu.test(text);
-  const greeting = nameGreeting || /^(?:(?:سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر)(?:\s+(?:(?:آقای|اقای)\s+خزیمه|خزیمه|علی(?:\s+جان)?|داداش|دوست عزیز|عزیز|خوبی|چطوری|وقت بخیر|حال شما چطوره|حال شما خوبه|چه خبر))?|(?:آقای|اقای)\s+خزیمه\s+سلام|علی\s+جان\s+سلام|hi|hello|hey)[!！؟?.,،]*$/iu.test(text);
+  const greeting = nameGreeting || /^(?:(?:سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر)(?:\s+(?:(?:آقای|اقای)\s+خزیمه|خزیمه|علی(?:\s+جان)?|داداش|دوست عزیز|عزیز|خوبی|چطوری|خوبی\s+داداش|داداش\s+خوبی|چطوری\s+داداش|چه خبر|حال شما چطوره|حال شما خوبه))*|(?:آقای|اقای)\s+خزیمه\s+سلام|علی\s+جان\s+سلام|hi|hello|hey)[!！؟?.,،]*$/iu.test(text);
   const asksDownload = /دانلود|لینک\s*(?:نصب|برنامه)|اپلیکیشن|فایل\s*نصب/i.test(text);
   const asksFeatures = /قابلیت|امکانات|توضیح|توضیحات|چطوره|چیه|چیست|سرور|کشور|حجم نامحدود|نحوه استفاده/i.test(text) && mentionsVpn;
   const hasServiceContext = mentionsVpn || /اکانت|اشتراک|سرویس|حساب کاربری|شارژ/i.test(text);
