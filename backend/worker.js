@@ -397,8 +397,7 @@ export default {
               messages:[{role:"system",content:systemPrompt},...history],
               max_completion_tokens:650,
               temperature:0.2,
-              chat_template_kwargs:{enable_thinking:false}
-            });
+              chat_template_kwargs:{enable_thinking:false}            });
             const raw=aiResult?.choices?.[0]?.message?.content;
             const generated=String(Array.isArray(raw)?raw.map(part=>typeof part==="string"?part:String(part?.text||"")).join(""):raw||aiResult?.response||aiResult?.output_text||"").trim();
             let parsed=null;
@@ -797,8 +796,7 @@ export default {
     }
 
     if (url.pathname === "/api/reports/performance" && request.method === "GET") {
-      const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);
-      const {results}=await env.DB.prepare("SELECT actor_id,actor_label,COUNT(*) AS sent_count,MAX(created_at) AS last_activity FROM audit_logs WHERE action='message.sent' GROUP BY actor_id,actor_label ORDER BY sent_count DESC LIMIT 50").all();
+      const actor=await authenticate(request,env); if(!actor || !["owner","admin"].includes(actor.role)) return respond({ok:false,error:"forbidden"},403);      const {results}=await env.DB.prepare("SELECT actor_id,actor_label,COUNT(*) AS sent_count,MAX(created_at) AS last_activity FROM audit_logs WHERE action='message.sent' GROUP BY actor_id,actor_label ORDER BY sent_count DESC LIMIT 50").all();
       return respond({ok:true,operators:results});
     }
 
@@ -1005,10 +1003,11 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       const ownerBody=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
       await upsertConversation(0);
       await saveMessage("out","مالک مجموعه",ownerBody,externalId,sentAt,false);
-      // Owner messages are stored and returned without an AI reply. They must not pause replies to later customer messages.
-      await env.DB.prepare("DELETE FROM telegram_business_chat_control WHERE peer_id=?").bind(peerId).run();
-      await audit(env,{id:"owner",label:"مالک مجموعه"},"telegram.business.owner_message_saved",conversationId,{message_id:externalId});
-      return finish({ok:true,stored:true,owner_message:true,ai_paused:false});
+      // When the owner writes personally, pause automation for this chat for 30 minutes.
+      // Every new owner message refreshes the pause window; other customers remain unaffected.
+      await env.DB.prepare("INSERT INTO telegram_business_chat_control(peer_id,paused_until,updated_at) VALUES(?,datetime('now','+30 minutes'),CURRENT_TIMESTAMP) ON CONFLICT(peer_id) DO UPDATE SET paused_until=datetime('now','+30 minutes'),updated_at=CURRENT_TIMESTAMP").bind(peerId).run();
+      await audit(env,{id:"owner",label:"مالک مجموعه"},"telegram.business.owner_message_saved",conversationId,{message_id:externalId,ai_paused_minutes:30});
+      return finish({ok:true,stored:true,owner_message:true,ai_paused:true,paused_minutes:30});
     }
     if(sender.is_bot) return finish({ok:true,ignored:true,reason:"bot_message"});
 
@@ -1019,6 +1018,18 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       message.video?{type:"video",file_id:message.video.file_id,file_name:null,mime_type:message.video.mime_type||"video/mp4",file_size:message.video.file_size||null}:
       message.audio?{type:"audio",file_id:message.audio.file_id,file_name:message.audio.file_name||null,mime_type:message.audio.mime_type||"audio/mpeg",file_size:message.audio.file_size||null}:
       message.voice?{type:"voice",file_id:message.voice.file_id,file_name:null,mime_type:"audio/ogg",file_size:message.voice.file_size||null}:null;
+    const activeTakeover=await env.DB.prepare("SELECT paused_until FROM telegram_business_chat_control WHERE peer_id=? AND paused_until>datetime('now')").bind(peerId).first();
+    if(activeTakeover) {
+      const pausedBody=String(message.text||message.caption||(media?"["+media.type+"]":"[پیام چندرسانه‌ای]")).slice(0,8000);
+      await upsertConversation(1);
+      const pausedInserted=await saveMessage("in",title,pausedBody,externalId,sentAt,true);
+      if(pausedInserted) await audit(env,{id:"telegram-business:"+peerId,label:title},"telegram.business.message.received_during_owner_takeover",conversationId,{message_id:externalId,paused_until:activeTakeover.paused_until});
+      if(media) {
+        const saved=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
+        if(saved) await env.DB.prepare("INSERT OR REPLACE INTO message_attachments(message_id,media_type,file_id,file_name,mime_type,file_size) VALUES(?,?,?,?,?,?)").bind(saved.id,media.type,media.file_id,media.file_name,media.mime_type,media.file_size).run();
+      }
+      return finish({ok:true,stored:true,auto_reply:false,reason:"owner_manual_takeover",paused_until:activeTakeover.paused_until});
+    }
     const previous=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first();
     const receiptWords=/رسید|واریز|پرداخت|فیش|کارت به کارت|تراکنش موفق|واریز کردم|پرداخت کردم/.test(normalizeKeyword(body));
     const paymentContext=previous?.direction==="out"&&/رسید|واریز|پرداخت|فیش|شماره کارت|کارت بانکی|مبلغ/.test(normalizeKeyword(previous.body||""));
@@ -1197,8 +1208,7 @@ async function hkdf(secret,salt,info,length) {
 }
 async function encryptWebPush(payload,p256dh,auth) {
   const clientPub=b64uToBytes(p256dh), clientAuth=b64uToBytes(auth);
-  const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);
-  const localPub=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
+  const pair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-256"},true,["deriveBits"]);  const localPub=new Uint8Array(await crypto.subtle.exportKey("raw",pair.publicKey));
   const remoteKey=await crypto.subtle.importKey("raw",clientPub,{name:"ECDH",namedCurve:"P-256"},false,[]);
   const shared=new Uint8Array(await crypto.subtle.deriveBits({name:"ECDH",public:remoteKey},pair.privateKey,256));
   const authInfo=concatBytes(te.encode("WebPush: info\0"),clientPub,localPub);
@@ -1597,8 +1607,7 @@ async function executeModirinoReadTool(env, name, args, actor) {
     const key=String(args.key||"").trim().slice(0,60);
     if(key.length<2) return {ok:false,error:"invalid_memory_key"};
     const result=await env.DB.prepare("DELETE FROM owner_ai_memory WHERE memory_key=?").bind(key).run();
-    return {ok:true,deleted:Number(result?.meta?.changes||0)>0,key};
-  }
+    return {ok:true,deleted:Number(result?.meta?.changes||0)>0,key};  }
   if (name === "save_owner_memory") {
     const key=String(args.key||"").trim().slice(0,60);
     const value=String(args.value||"").trim().slice(0,500);
