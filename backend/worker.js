@@ -1003,11 +1003,11 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       const ownerBody=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
       await upsertConversation(0);
       await saveMessage("out","مالک مجموعه",ownerBody,externalId,sentAt,false);
-      // When the owner writes personally, pause automation for this chat for 30 minutes.
+      // When the owner writes personally, pause automation for this chat for 10 minutes.
       // Every new owner message refreshes the pause window; other customers remain unaffected.
-      await env.DB.prepare("INSERT INTO telegram_business_chat_control(peer_id,paused_until,updated_at) VALUES(?,datetime('now','+30 minutes'),CURRENT_TIMESTAMP) ON CONFLICT(peer_id) DO UPDATE SET paused_until=datetime('now','+30 minutes'),updated_at=CURRENT_TIMESTAMP").bind(peerId).run();
-      await audit(env,{id:"owner",label:"مالک مجموعه"},"telegram.business.owner_message_saved",conversationId,{message_id:externalId,ai_paused_minutes:30});
-      return finish({ok:true,stored:true,owner_message:true,ai_paused:true,paused_minutes:30});
+      await env.DB.prepare("INSERT INTO telegram_business_chat_control(peer_id,paused_until,updated_at) VALUES(?,datetime('now','+10 minutes'),CURRENT_TIMESTAMP) ON CONFLICT(peer_id) DO UPDATE SET paused_until=datetime('now','+10 minutes'),updated_at=CURRENT_TIMESTAMP").bind(peerId).run();
+      await audit(env,{id:"owner",label:"مالک مجموعه"},"telegram.business.owner_message_saved",conversationId,{message_id:externalId,ai_paused_minutes:10});
+      return finish({ok:true,stored:true,owner_message:true,ai_paused:true,paused_minutes:10});
     }
     if(sender.is_bot) return finish({ok:true,ignored:true,reason:"bot_message"});
 
