@@ -1101,10 +1101,12 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       } else {
         reply="اطلاعات پرداخت فعلاً در دسترس نیست؛ پیام‌تون رو به مدیریت می‌رسونم تا شماره کارت رو اعلام کنن.";
       }
+    } else if(intent.greeting&&!priorAssistant) {
+      reply="در خدمتم."; 
     } else if(parsed?.reply&&!modelFailed) {
       reply=String(parsed.reply).trim().slice(0,3000);
     } else if(intent.greeting) {
-      reply="سلام، خوش اومدی 🌹 چه خبر؟";
+      reply="سلام، خوش اومدی. در خدمتم.";
     } else if(intent.asksDownload) {
       reply="حتماً، لینک رسمی دانلود اندروید سارونت اینه:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
     } else if(intent.asksFeatures) {
