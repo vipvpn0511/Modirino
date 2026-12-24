@@ -938,8 +938,11 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     }
     eventClaimed=true;
 
-    const connection=await env.DB.prepare("SELECT connection_id,owner_user_id,is_enabled,can_reply FROM telegram_business_connections WHERE connection_id=?").bind(String(message.business_connection_id)).first();
-    if(!connection?.is_enabled) return finish({ok:true,ignored:true,reason:"business_connection_disabled"});
+    const storedConnection=await env.DB.prepare("SELECT connection_id,owner_user_id,is_enabled,can_reply FROM telegram_business_connections WHERE connection_id=?").bind(String(message.business_connection_id)).first();
+    // Always persist inbound Business messages for visibility, even if the connection
+    // permission record is missing/disabled. Auto-reply remains blocked unless the
+    // connection is explicitly enabled and can_reply is granted.
+    const connection=storedConnection||{connection_id:String(message.business_connection_id),owner_user_id:"",is_enabled:0,can_reply:0};
     const sender=message.from||{};
     const peerId=String(message.chat.id),conversationId="personal:"+peerId;
     const sentAt=new Date((message.date||Math.floor(Date.now()/1000))*1000).toISOString();
