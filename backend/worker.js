@@ -1085,8 +1085,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     if(asksCard) {
       const card=getPaymentCardNumber(env);
       if(card) {
-        const priceDetails=intent.asksAmount?"\\n\\nپلن‌ها: یک‌ماهه ۲۰۰ هزار تومان | دوماهه ۴۰۰ هزار تومان | سه‌ماهه ۶۰۰ هزار تومان.":"";
-        const caption=firstReplyIntro+"شماره کارت جهت واریز:\\n"+formatPaymentCardNumber(card)+priceDetails+"\\n\\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
+        const priceDetails=intent.asksAmount?"\n\nپلن‌ها: یک‌ماهه ۲۰۰ هزار تومان | دوماهه ۴۰۰ هزار تومان | سه‌ماهه ۶۰۰ هزار تومان.":"";
+        const caption=firstReplyIntro+"شماره کارت جهت واریز:\n"+formatPaymentCardNumber(card)+priceDetails+"\n\nتأیید پرداخت و شارژ فقط پس از بررسی دستی مدیریت انجام می‌شود.";
         sent=await sendBusinessPhoto(PAYMENT_CARD_IMAGE,caption);
         if(!sent) sent=await sendBusinessText(caption);
       } else {
@@ -1097,9 +1097,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(intent.greeting) {
       reply="سلام، خوش اومدی 🌹 چه خبر؟";
     } else if(intent.asksDownload) {
-      reply="حتماً، لینک رسمی دانلود اندروید سارونت اینه:\\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
+      reply="حتماً، لینک رسمی دانلود اندروید سارونت اینه:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
     } else if(intent.asksFeatures) {
-      reply="سارونت برای اندرویده و طبق اطلاعات سرویس، حجم اشتراک نامحدوده و Tunnel Mode هم داره. سرورهاش هم در چند کشور از جمله آلمان، فنلاند، هلند، انگلیس، آمریکا، ترکیه و فرانسه هستن. لینک دانلود:\\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
+      reply="سارونت برای اندرویده و طبق اطلاعات سرویس، حجم اشتراک نامحدوده و Tunnel Mode هم داره. سرورهاش هم در چند کشور از جمله آلمان، فنلاند، هلند، انگلیس، آمریکا، ترکیه و فرانسه هستن. لینک دانلود:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk";
     } else if(asksRenewal) {
       reply="حتماً، درخواست تمدیدت رو به مدیریت می‌رسونم؛ بعد از بررسی، خود مدیر بهت خبر می‌ده. تمدید فقط با تأیید ایشون انجام می‌شه.";
     } else if(asksPayment||mediaLooksLikeReceipt||asksPurchase) {
