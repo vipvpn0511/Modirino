@@ -1054,15 +1054,19 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const mediaLooksLikeReceipt=Boolean(receiptWords||(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش/.test(normalizeKeyword(intent.text)))));
     // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
     const normalizedBody=normalizeKeyword(body);
+    // Detect a prior introduction using both older and newer wording variants.
+    const recentAssistantMessages=await env.DB.prepare("SELECT body FROM messages WHERE conversation_id=? AND direction='out' ORDER BY sent_at DESC LIMIT 50").bind(conversationId).all();
+    const hasAssistantIntro=(recentAssistantMessages.results||[]).some(row=>/دستیار هوش مصنوعی.{0,40}موبایل علی|منشی هوشمند مدیرینو/.test(String(row.body||"")));
     // Direct contact requests are supported even when they do not mention VPN.
     const asksWhatsApp=/(واتس.?اپ|whats.?app)/i.test(normalizedBody);
     const asksTelegramContact=/(تلگرام|telegram)/i.test(normalizedBody);
-    const asksPhoneContact=/(تماس|زنگ|شماره.?تلفن|شماره.?تماس|شماره.?موبایل|شماره.?همراه)/i.test(normalizedBody);
+    const asksPhoneContact=!intent.asksCard&&/(تماس|زنگ|شماره.{0,12}(تلفن|تماس|موبایل|همراه)|شماره.{0,8}(بده|بدید|بفرست|ارسال))/i.test(normalizedBody);
     const asksOtherMessenger=/(پیام.?رسان|راه.?ارتباط|ارتباط.?دیگه|راه.?دیگه|شبکه.?اجتماعی)/i.test(normalizedBody);
     const contactRequest=asksWhatsApp||asksTelegramContact||asksPhoneContact||asksOtherMessenger;
     const isGreeting=!contactRequest&&!intent.explicitVpnRelated && body.length<=180 &&
-      /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر)(?:[\s،,!؟؛.]|$)/.test(normalizedBody);
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||isGreeting||contactRequest;
+      /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر|داداش|رفیق)(?:[\s،,!؟؛.]|$)/.test(normalizedBody);
+    const firstGreeting=isGreeting&&!hasAssistantIntro;
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||firstGreeting||contactRequest;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
       return finish({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
@@ -1142,10 +1146,6 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       return finish({ok:true,stored:true,auto_reply:false,reason,assistant_enabled:Boolean(settings?.enabled),business_connection_enabled:Boolean(connection.is_enabled),can_reply:Boolean(connection.can_reply)});
     }
 
-    // Avoid SQLite LIKE on message bodies: D1 may reject complex LIKE patterns.
-    // Fetch a small recent window and perform the exact substring check in JavaScript.
-    const recentAssistantMessages=await env.DB.prepare("SELECT body FROM messages WHERE conversation_id=? AND direction='out' ORDER BY sent_at DESC LIMIT 50").bind(conversationId).all();
-    const hasAssistantIntro=(recentAssistantMessages.results||[]).some(row=>String(row.body||"").includes("دستیار هوش مصنوعی موبایل علی"));
     const firstReplyIntro=hasAssistantIntro?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست. من به‌صورت هوشمند پاسخ‌گوی پرسش‌های مربوط به خدمات VPN و سارونت هستم.\n\n";
     let reply="";
     let sent=null;
@@ -1196,7 +1196,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     }
     reply=cleanBusinessReply(reply);
     // Greeting replies already contain the offline assistant introduction; never prepend it twice.
-    if(firstReplyIntro&&reply&&!isGreeting) reply=firstReplyIntro+reply;
+    if(firstReplyIntro&&reply&&!firstGreeting) reply=firstReplyIntro+reply;
     if(!sent&&reply) sent=await sendBusinessText(reply);
     if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true,telegram_error:lastTelegramSendError},502,false);
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:sent.message_id,category,needs_human:needsHuman,model_failed:modelFailed});
