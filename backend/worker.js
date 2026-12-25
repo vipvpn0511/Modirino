@@ -1179,7 +1179,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       reply="پیام شما به موضوع خدمات VPN مربوط نیست و برای همین پاسخ خودکار ارسال نمی‌شود.";
     }
     reply=cleanBusinessReply(reply);
-    if(firstReplyIntro&&reply) reply=firstReplyIntro+reply;
+    // Greeting replies already contain the offline assistant introduction; never prepend it twice.
+    if(firstReplyIntro&&reply&&!isGreeting) reply=firstReplyIntro+reply;
     if(!sent&&reply) sent=await sendBusinessText(reply);
     if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true,telegram_error:lastTelegramSendError},502,false);
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:sent.message_id,category,needs_human:needsHuman,model_failed:modelFailed});
