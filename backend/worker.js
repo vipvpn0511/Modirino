@@ -1054,9 +1054,15 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const mediaLooksLikeReceipt=Boolean(receiptWords||(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش/.test(normalizeKeyword(intent.text)))));
     // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
     const normalizedBody=normalizeKeyword(body);
-    const isGreeting=!intent.explicitVpnRelated && body.length<=180 &&
+    // Direct contact requests are supported even when they do not mention VPN.
+    const asksWhatsApp=/(واتس.?اپ|whats.?app)/i.test(normalizedBody);
+    const asksTelegramContact=/(تلگرام|telegram)/i.test(normalizedBody);
+    const asksPhoneContact=/(تماس|زنگ|شماره.?تلفن|شماره.?تماس|شماره.?موبایل|شماره.?همراه)/i.test(normalizedBody);
+    const asksOtherMessenger=/(پیام.?رسان|راه.?ارتباط|ارتباط.?دیگه|راه.?دیگه|شبکه.?اجتماعی)/i.test(normalizedBody);
+    const contactRequest=asksWhatsApp||asksTelegramContact||asksPhoneContact||asksOtherMessenger;
+    const isGreeting=!contactRequest&&!intent.explicitVpnRelated && body.length<=180 &&
       /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر)(?:[\s،,!؟؛.]|$)/.test(normalizedBody);
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||isGreeting;
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||isGreeting||contactRequest;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
       return finish({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
@@ -1143,7 +1149,17 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const firstReplyIntro=hasAssistantIntro?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست. من به‌صورت هوشمند پاسخ‌گوی پرسش‌های مربوط به خدمات VPN و سارونت هستم.\n\n";
     let reply="";
     let sent=null;
-    if(isGreeting) {
+    if(contactRequest) {
+      if(asksWhatsApp) {
+        reply="برای ارتباط در واتساپ از این لینک استفاده کنید:\nhttps://wa.me/989300517581";
+      } else if(asksTelegramContact) {
+        reply="برای ارتباط در تلگرام از این لینک استفاده کنید:\nhttps://t.me/+989300517581";
+      } else if(asksPhoneContact) {
+        reply="برای تماس مستقیم با موبایل علی با این شماره تماس بگیرید:\n09300517581\nلینک تماس: tel:09300517581";
+      } else {
+        reply="راه‌های ارتباطی با موبایل علی:\nواتساپ: https://wa.me/989300517581\nتلگرام: https://t.me/+989300517581\nتماس مستقیم: tel:09300517581\nپیامک: sms:09300517581";
+      }
+    } else if(isGreeting) {
       reply="سلام، وقتتون بخیر. من دستیار هوش مصنوعی مجموعه موبایل علی هستم؛ علی فعلاً آنلاین نیست. اگر درباره فیلترشکن سارونت، اشتراک یا پشتیبانی سؤالی دارید بفرمایید تا راهنمایی‌تون کنم.";
     } else if(asksCard) {
       // The approved card artwork is a static public asset; do not gate image delivery
