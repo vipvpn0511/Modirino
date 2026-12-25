@@ -1055,7 +1055,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
     const normalizedBody=normalizeKeyword(body);
     // SaroNet account identifiers (e.g. saronet179570446386) always go to manual renewal review.
-    const isSaroNetAccountCode=/(?:^|[^a-z0-9])saronet[0-9]+(?:$|[^a-z0-9])/i.test(body);
+    const isSaroNetAccountCode=/saronet/i.test(body);
     // Detect a prior introduction using both older and newer wording variants.
     const recentAssistantMessages=await env.DB.prepare("SELECT body FROM messages WHERE conversation_id=? AND direction='out' ORDER BY sent_at DESC LIMIT 50").bind(conversationId).all();
     const hasAssistantIntro=(recentAssistantMessages.results||[]).some(row=>/دستیار هوش مصنوعی.{0,40}موبایل علی|منشی هوشمند مدیرینو/.test(String(row.body||"")));
