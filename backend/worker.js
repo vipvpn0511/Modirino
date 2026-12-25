@@ -1054,6 +1054,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const mediaLooksLikeReceipt=Boolean(receiptWords||(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش/.test(normalizeKeyword(intent.text)))));
     // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
     const normalizedBody=normalizeKeyword(body);
+    // SaroNet account identifiers (e.g. saronet179570446386) always go to manual renewal review.
+    const isSaroNetAccountCode=/(?:^|[^a-z0-9])saronet[0-9]+(?:$|[^a-z0-9])/i.test(body);
     // Detect a prior introduction using both older and newer wording variants.
     const recentAssistantMessages=await env.DB.prepare("SELECT body FROM messages WHERE conversation_id=? AND direction='out' ORDER BY sent_at DESC LIMIT 50").bind(conversationId).all();
     const hasAssistantIntro=(recentAssistantMessages.results||[]).some(row=>/دستیار هوش مصنوعی.{0,40}موبایل علی|منشی هوشمند مدیرینو/.test(String(row.body||"")));
@@ -1066,7 +1068,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const isGreeting=!contactRequest&&!intent.explicitVpnRelated && body.length<=180 &&
       /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر|داداش|رفیق)(?:[\s،,!؟؛.]|$)/.test(normalizedBody);
     const firstGreeting=isGreeting&&!hasAssistantIntro;
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||firstGreeting||contactRequest;
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||firstGreeting||contactRequest||isSaroNetAccountCode;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
       return finish({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
@@ -1076,7 +1078,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     // The owner's own messages are handled above and never receive an AI reply.
     let parsed=null;
     let modelFailed=false;
-    const needsModel=Boolean(message.text)&&Boolean(env.AI)&&intent.explicitVpnRelated&&!intent.asksCard&&!mediaLooksLikeReceipt&&!isGreeting;
+    const needsModel=Boolean(message.text)&&Boolean(env.AI)&&intent.explicitVpnRelated&&!intent.asksCard&&!mediaLooksLikeReceipt&&!isGreeting&&!isSaroNetAccountCode;
     if(needsModel&&settings?.enabled&&connection.can_reply) {
       try {
         const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 16").bind(conversationId).all();
@@ -1125,7 +1127,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     if(inserted) await audit(env,{id:"telegram-business:"+peerId,label:title},"telegram.business.message.received",conversationId,{message_id:externalId,media:media?.type||"text",text_chars:body.length});
 
     const asksPrice=intent.asksAmount||intent.asksDuration||/قیمت|هزینه|تعرفه|چند تومن|چقدر میشه/i.test(intent.text);
-    const asksRenewal=intent.asksRenewal||parsed?.category==="renewal";
+    const asksRenewal=isSaroNetAccountCode||intent.asksRenewal||parsed?.category==="renewal";
     const asksPayment=intent.asksPayment||mediaLooksLikeReceipt||parsed?.category==="payment";
     const asksPurchase=intent.asksPurchase||parsed?.category==="purchase";
     const asksCard=intent.asksCard;
