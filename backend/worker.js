@@ -1190,6 +1190,10 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
       .bind(id(),conversationId,externalId,category,priority,needsHuman?1:0,summary).run();
     await sendPushToAll(env,{title:(needsHuman?"⚠️ نیازمند بررسی · ":"VPN · ")+title,body:summary.slice(0,180),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-business-"+conversationId+"-"+externalId}).catch(error=>audit(env,{id:"system",label:"مدیرینو"},"push.business_delivery_failed",conversationId,{error:String(error?.message||error).slice(0,180)}));
+    if(needsHuman || priority==="high" || priority==="urgent") {
+      const priorityLabel=priority==="urgent"?"فوری":priority==="high"?"بالا":"عادی";
+      await sendOwnerTelegramAlert(env,"🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 مشتری: "+title+(sender.username?" (@"+sender.username+")":"")+"\\n📌 موضوع: "+category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه: "+summary+"\\n📂 وضعیت: جدید\\n\\nاین پیام از گفت‌وگوی تلگرام بیزینس دریافت شده است.",conversationId+":"+externalId);
+    }
 
     if(!settings?.enabled||!connection.can_reply) {
       const reason=!settings?.enabled?"assistant_disabled":"can_reply_not_granted";
