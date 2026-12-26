@@ -1021,12 +1021,15 @@ async function loadCustomerIntents(){
    [["new","جدید"],["reviewing","در حال بررسی"],["answered","پاسخ داده‌شده"],["resolved","حل‌شده"]].forEach(function(pair){var o=document.createElement("option");o.value=pair[0];o.textContent=pair[1];status.append(o)});
    status.value=item.status||"new";
    var note=document.createElement("textarea");note.className="reply";note.rows=2;note.maxLength=2000;note.style.cssText="width:100%;min-height:65px;margin:5px 0";note.placeholder="یادداشت داخلی مدیر؛ برای مشتری ارسال نمی‌شود.";note.value=item.admin_note||"";
+   var reply=document.createElement("textarea");reply.className="reply";reply.rows=3;reply.maxLength=3500;reply.style.cssText="width:100%;min-height:82px;margin:5px 0";reply.placeholder="متن پاسخ یا توضیح وضعیت برای ارسال به مشتری…";
    var actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px";
    var save=document.createElement("button");save.className="mini-btn";save.textContent="ذخیره وضعیت و یادداشت";
    save.onclick=async function(){save.disabled=true;try{await call("/api/customer-intents/"+encodeURIComponent(item.id),"POST",{status:status.value,admin_note:note.value});save.textContent="ذخیره شد ✓";}catch(e){alert("ذخیره درخواست ناموفق بود: "+e.message)}finally{save.disabled=false}};
+   var send=document.createElement("button");send.className="mini-btn";send.textContent="ارسال نتیجه به مشتری";
+   send.onclick=async function(){if(!reply.value.trim()){alert("ابتدا متن پاسخ مشتری را بنویس.");return}send.disabled=true;try{var result=await call("/api/customer-intents/"+encodeURIComponent(item.id),"POST",{status:status.value,admin_note:note.value,customer_reply:reply.value.trim()});if(result&&result.ok&&result.customer_notified){reply.value="";send.textContent="ارسال شد ✓";}else{throw new Error(result?.error||"ارسال ناموفق بود")}}catch(e){alert("ارسال پیام به مشتری ناموفق بود: "+e.message)}finally{send.disabled=false}};
    var open=document.createElement("button");open.className="mini-btn";open.textContent="بازکردن گفتگو";
    open.onclick=function(){var conv=list.find(function(x){return x.id===item.conversation_id});if(conv)choose(conv);else alert("گفتگوی مرتبط در فهرست فعلی پیدا نشد.")};
-   actions.append(save,open);card.append(head,summary,meta,status,note,actions);box.append(card);
+   actions.append(save,send,open);card.append(head,summary,meta,status,note,reply,actions);box.append(card);
   });
  }catch(e){box.textContent="دریافت درخواست‌ها ناموفق بود: "+e.message}
 }
