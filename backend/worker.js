@@ -1055,7 +1055,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const previous=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first();
     const receiptWords=/رسید|واریز|پرداخت|فیش|کارت به کارت|تراکنش موفق|واریز کردم|پرداخت کردم/.test(normalizeKeyword(body));
     const paymentContext=previous?.direction==="out"&&/رسید|واریز|پرداخت|فیش|شماره کارت|کارت بانکی|مبلغ/.test(normalizeKeyword(previous.body||""));
-    const mediaLooksLikeReceipt=Boolean(receiptWords||(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش/.test(normalizeKeyword(intent.text)))));
+    // Text saying "I paid" is not proof that a receipt image/file was received.
+    // Only classify an actual attached photo/document as a receipt attachment.
+    const mediaLooksLikeReceipt=Boolean(media&&["photo","document"].includes(media.type)&&(paymentContext||/رسید|واریز|پرداخت|فیش|کارت به کارت|تراکنش موفق/.test(normalizeKeyword(intent.text))));
     // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
     const normalizedBody=normalizeKeyword(body);
     // SaroNet account identifiers (e.g. saronet179570446386) always go to manual renewal review.
@@ -1135,7 +1137,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const asksPayment=intent.asksPayment||mediaLooksLikeReceipt||parsed?.category==="payment";
     const asksPurchase=intent.asksPurchase||parsed?.category==="purchase";
     const asksCard=intent.asksCard;
-    const needsHuman=asksRenewal||asksPayment||asksPurchase||asksPrice||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
+    const asksComplaint=intent.asksComplaint||parsed?.category==="complaint";
+    const asksTechnicalSupport=intent.asksTechnicalSupport||parsed?.category==="connection"||parsed?.category==="support";
+    const needsHuman=asksRenewal||asksPayment||asksPurchase||asksPrice||asksComplaint||asksTechnicalSupport||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
     const priority=needsHuman?"high":(["normal","high","urgent"].includes(parsed?.priority)?parsed.priority:"normal");
     const category=isGreeting?"other":asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
     const summary=String(parsed?.summary||body).slice(0,400);
@@ -1177,7 +1181,11 @@ async function processBusinessTelegramUpdate(env,update,respond) {
         sent=await sendBusinessText((firstReplyIntro||"")+fallback);
       }
     } else if(mediaLooksLikeReceipt) {
-      reply="ممنون از ارسال رسید. رسید شما دریافت شد و بعداً توسط مدیر بررسی می‌شود. نتیجه پس از بررسی به شما اطلاع داده خواهد شد.";
+      reply="تصویر/فایل رسید دریافت شد و برای بررسی به مدیر ارجاع شد. دریافت رسید به معنی تأیید پرداخت نیست؛ نتیجه پس از بررسی اعلام می‌شود.";
+    } else if(asksComplaint) {
+      reply="متوجه نارضایتی شما هستیم. موضوع برای رسیدگی مستقیم به مدیر ارجاع شد و نتیجه پس از بررسی به شما اطلاع داده می‌شود.";
+    } else if(asksTechnicalSupport) {
+      reply="مشکل اتصال شما برای بررسی فنی به مدیر ارجاع شد. لطفاً نام برنامه و در صورت نمایش، متن خطا یا تصویر آن را ارسال کنید.";
     } else if(intent.asksDownload) {
       reply="لینک دانلود رسمی برنامه سارونت برای اندروید:\nhttps://github.com/saronetapp/SaroNet/releases/download/2.1.3/SaroNet_2.1.3.apk\n\nاگر در نصب یا راه‌اندازی مشکلی داشتید، بفرمایید تا راهنمایی‌تان کنم.";
     } else if(asksRenewal) {
@@ -1187,6 +1195,10 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(asksPayment||asksPurchase) {
       // Purchases and payment questions must not be answered with model-generated financial details.
       reply="درخواست شما برای بررسی به مدیریت ارجاع شد. مبلغ و اطلاعات پرداخت پس از بررسی و اعلام مدیر در اختیارتان قرار می‌گیرد.";
+    } else if(asksPrice) {
+      // Price answers are deterministic and match the subscription plans configured
+      // in the purchase callback; the language model cannot invent or alter amounts.
+      reply="تعرفه اشتراک‌ها:\n• یک‌ماهه: ۲۰۰٬۰۰۰ تومان\n• دوماهه: ۴۰۰٬۰۰۰ تومان\n• سه‌ماهه: ۶۰۰٬۰۰۰ تومان\n\nبرای ثبت خرید یا تمدید، پلن موردنظر را انتخاب کنید؛ فعال‌سازی پس از بررسی مدیر انجام می‌شود.";
     } else if(parsed?.reply&&!modelFailed) {
       reply=String(parsed.reply).trim().slice(0,3000);
     } else if(intent.asksDownload) {
