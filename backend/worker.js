@@ -1037,7 +1037,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       message.audio?{type:"audio",file_id:message.audio.file_id,file_name:message.audio.file_name||null,mime_type:message.audio.mime_type||"audio/mpeg",file_size:message.audio.file_size||null}:
       message.voice?{type:"voice",file_id:message.voice.file_id,file_name:null,mime_type:"audio/ogg",file_size:message.voice.file_size||null}:null;
     const activeTakeover=await env.DB.prepare("SELECT paused_until FROM telegram_business_chat_control WHERE peer_id=? AND paused_until>datetime('now')").bind(peerId).first();
-    if(activeTakeover && !/saronet/i.test(String(message.text||message.caption||""))) {
+    if(activeTakeover && !/saronet|ساورنت|تونلینو|tunnelino/i.test(String(message.text||message.caption||""))) {
       const pausedBody=String(message.text||message.caption||(media?"["+media.type+"]":"[پیام چندرسانه‌ای]")).slice(0,8000);
       await upsertConversation(1);
       const pausedInserted=await saveMessage("in",title,pausedBody,externalId,sentAt,true);
@@ -1055,7 +1055,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     // Reply briefly to genuine greetings, while keeping unrelated conversations filtered.
     const normalizedBody=normalizeKeyword(body);
     // SaroNet account identifiers (e.g. saronet179570446386) always go to manual renewal review.
-    const isSaroNetAccountCode=/saronet/i.test(body);
+    const isSaroNetAccountCode=/saronet|ساورنت|تونلینو|tunnelino/i.test(body);
     // Detect a prior introduction using both older and newer wording variants.
     const recentAssistantMessages=await env.DB.prepare("SELECT body FROM messages WHERE conversation_id=? AND direction='out' ORDER BY sent_at DESC LIMIT 50").bind(conversationId).all();
     const hasAssistantIntro=(recentAssistantMessages.results||[]).some(row=>/دستیار هوش مصنوعی.{0,40}موبایل علی|منشی هوشمند مدیرینو/.test(String(row.body||"")));
@@ -1759,7 +1759,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_subscription_orders_status ON subscription_orders(status,created_at DESC)").run();
 
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_expiry ON customer_profiles(expires_at)").run();
-    const defaults=[["تمدید","renewal","high"],["فیلترشکن","renewal","high"],["vpn","renewal","high"],["saronet","support","high"],["tunnelino","support","high"],["خرید","purchase","normal"],["قیمت","price","normal"],["اشتراک","renewal","high"],["اتصال","support","normal"],["قطعی","outage","high"],["حجم","support","normal"],["سرور","support","normal"],["خرید اکانت","purchase","high"]];
+    const defaults=[["تمدید","renewal","high"],["فیلترشکن","renewal","high"],["vpn","renewal","high"],["saronet","support","high"],["ساورنت","support","high"],["tunnelino","support","high"],["تونلینو","support","high"],["خرید","purchase","normal"],["قیمت","price","normal"],["اشتراک","renewal","high"],["اتصال","support","normal"],["قطعی","outage","high"],["حجم","support","normal"],["سرور","support","normal"],["خرید اکانت","purchase","high"]];
     for(const [keyword,category,priority] of defaults) await env.DB.prepare("INSERT OR IGNORE INTO keyword_rules(id,keyword,category,priority,enabled) VALUES(?,?,?,?,1)").bind("kw-"+keyword.toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g,"-")+"-"+category,keyword,category,priority).run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_admin_sessions_expiry ON admin_sessions(expires_at)").run();
   })();
