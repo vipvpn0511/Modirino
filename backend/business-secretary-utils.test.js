@@ -108,3 +108,17 @@ test("escalates complaints, payment failures and technical incidents", async () 
   assert.equal(support.category, "support");
   assert.equal(support.needs_human, true);
 });
+
+
+test("recognizes complaints and generic VPN connection failures as relevant support", () => {
+  for (const phrase of ["از سرویس ناراضی‌ام", "راضی نیستم", "از سرویس شکایت دارم"]) {
+    const intent = classifyBusinessMessage(phrase);
+    assert.equal(intent.asksComplaint, true, phrase);
+    assert.equal(intent.explicitVpnRelated, true, phrase);
+  }
+  for (const phrase of ["VPN وصل نمیشه", "فیلترشکن کانکت نمیشه", "سرویس کار نمی‌کنه"]) {
+    const intent = classifyBusinessMessage(phrase);
+    assert.equal(intent.asksTechnicalSupport, true, phrase);
+    assert.equal(intent.explicitVpnRelated, true, phrase);
+  }
+});
