@@ -1053,7 +1053,6 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       return finish({ok:true,stored:true,auto_reply:false,reason:"owner_manual_takeover",paused_until:activeTakeover.paused_until});
     }
     const previous=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first();
-    const receiptWords=/رسید|واریز|پرداخت|فیش|کارت به کارت|تراکنش موفق|واریز کردم|پرداخت کردم/.test(normalizeKeyword(body));
     const paymentContext=previous?.direction==="out"&&/رسید|واریز|پرداخت|فیش|شماره کارت|کارت بانکی|مبلغ/.test(normalizeKeyword(previous.body||""));
     // Text saying "I paid" is not proof that a receipt image/file was received.
     // Only classify an actual attached photo/document as a receipt attachment.
