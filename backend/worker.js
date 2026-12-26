@@ -1,5 +1,5 @@
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from "@simplewebauthn/server";
-import { classifyBusinessMessage, parseBusinessAiJson, cleanBusinessReply, buildNaturalBusinessReply, isCustomerMessageEcho } from "./business-secretary-utils.js";
+import { classifyBusinessMessage, classifySupportIntent, parseBusinessAiJson, cleanBusinessReply, buildNaturalBusinessReply, isCustomerMessageEcho } from "./business-secretary-utils.js";
 const json = (data, status = 200, env = {}, requestOrigin = "") => new Response(JSON.stringify(data), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...corsHeaders(env, requestOrigin) }
@@ -377,7 +377,7 @@ export default {
           });
         }
         // Smart support: classify every ordinary text, save a structured case, then draft a grounded reply.
-        let supportIntent=null;
+        let supportIntent=message.text && !command.startsWith("/") ? classifySupportIntent(message.text) : null;
         if (env.AI && message.text && !command.startsWith("/")) {
           try {
             const recent=await env.DB.prepare("SELECT direction,body FROM messages WHERE conversation_id=? ORDER BY sent_at DESC LIMIT 8").bind(conversationId).all();
@@ -415,15 +415,19 @@ export default {
             const categories=["purchase","renewal","support","price","payment","complaint","other"];
             const priorities=["normal","high","urgent"];
             if(parsed && typeof parsed==="object") {
+              const heuristic=supportIntent||classifySupportIntent(message.text);
+              const modelCategory=categories.includes(parsed.category)?parsed.category:"other";
+              const rank={normal:1,high:2,urgent:3};
+              const modelPriority=priorities.includes(parsed.priority)?parsed.priority:"normal";
               supportIntent={
-                category:categories.includes(parsed.category)?parsed.category:"other",
-                priority:priorities.includes(parsed.priority)?parsed.priority:"normal",
-                needs_human:parsed.needs_human===true,
-                summary:String(parsed.summary||"").slice(0,500),
+                category:modelCategory==="other" && heuristic.category!=="other" ? heuristic.category : modelCategory,
+                priority:(rank[heuristic.priority]||1)>(rank[modelPriority]||1)?heuristic.priority:modelPriority,
+                needs_human:parsed.needs_human===true || heuristic.needs_human===true,
+                summary:String(parsed.summary||heuristic.summary||"").slice(0,500),
                 reply:String(parsed.reply||"").trim().slice(0,3000)
               };
             } else {
-              supportIntent={category:"other",priority:"normal",needs_human:false,summary:"تحلیل ساختاریافته در دسترس نبود",reply:generated.slice(0,3000)};
+              supportIntent={...(supportIntent||classifySupportIntent(message.text)),summary:(supportIntent?.summary||"تحلیل ساختاریافته در دسترس نبود").slice(0,500),reply:generated.slice(0,3000)};
             }
             if(!supportIntent.reply) supportIntent.reply=supportIntent.needs_human
               ?"پیامتون دریافت شد و برای بررسی دقیق‌تر به مدیر ارجاع شد. پس از بررسی از همین‌جا پاسخ می‌دیم."
