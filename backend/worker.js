@@ -272,6 +272,29 @@ export default {
             method:"POST", headers:{"content-type":"application/json"},
             body:JSON.stringify({chat_id:callbackChatId,text,reply_markup})
           });
+          if (callbackData.startsWith("req:")) {
+            const ownerRow=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+            const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||ownerRow?.owner_user_id||"").trim();
+            if(!ownerId || String(callbackUser.id||"")!==ownerId || callbackChatId!==ownerId) {
+              await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({callback_query_id:callback.id,text:"این دکمه فقط برای مدیر اصلی فعال است.",show_alert:true})});
+              return respond({ok:false,error:"owner_only"},403);
+            }
+            const parts=callbackData.split(":"), action=parts[1], intentId=parts.slice(2).join(":");
+            if(!["review","note","reply","done"].includes(action) || !intentId || intentId.length>64) return respond({ok:false,error:"invalid_request_action"},400);
+            const intent=await env.DB.prepare("SELECT i.*,c.source,c.peer_id,c.business_connection_id,c.title FROM customer_intents i LEFT JOIN conversations c ON c.id=i.conversation_id WHERE i.id=?").bind(intentId).first();
+            if(!intent) { await send("درخواست پیدا نشد یا قبلاً حذف شده است."); return respond({ok:false,error:"request_not_found"},404); }
+            const actor={id:"telegram:"+ownerId,label:"مدیر تلگرام"};
+            if(action==="review" || action==="done") {
+              const status=action==="review"?"reviewing":"resolved";
+              await env.DB.prepare("UPDATE customer_intents SET status=?,updated_at=CURRENT_TIMESTAMP,resolved_at=? WHERE id=?").bind(status,action==="done"?new Date().toISOString():null,intentId).run();
+              await audit(env,actor,action==="review"?"customer_intent.reviewing":"customer_intent.resolved",intentId,{source:"telegram_bot"});
+              await send(action==="review"?"🔄 درخواست به وضعیت «در حال بررسی» تغییر کرد.":"✅ درخواست بسته و به‌عنوان «حل‌شده» ثبت شد.");
+              return respond({ok:true,status});
+            }
+            const prompt=action==="note"?"📝 ثبت یادداشت داخلی":"✉️ ارسال پاسخ به مشتری";
+            await send(prompt+"\nبرای درخواست "+intentId+"\nلطفاً روی همین پیام Reply کنید و متن را بفرستید.",{force_reply:true,selective:true});
+            return respond({ok:true,awaiting:action,intent_id:intentId});
+          }
           if (callbackData === "purchase" || callbackData === "renewal") {
             const label = callbackData === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
             await send("برای "+label+" مدت موردنظرت را انتخاب کن:",{inline_keyboard:[
@@ -318,6 +341,45 @@ export default {
       }
       const message = update.message || update.edited_message;
       if (!message?.chat?.id) return respond({ ok: true, ignored: true });
+      // Replies to manager prompts are handled privately, before normal customer-message processing.
+      const ownerRow=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+      const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||ownerRow?.owner_user_id||"").trim();
+      const repliedPrompt=String(message.reply_to_message?.text||"");
+      const promptMatch=repliedPrompt.match(/^(📝 ثبت یادداشت داخلی|✉️ ارسال پاسخ به مشتری)\nبرای درخواست ([^\n]+)/);
+      if(ownerId && String(message.chat.id)===ownerId && String(message.from?.id||"")===ownerId && promptMatch) {
+        const action=promptMatch[1].startsWith("📝")?"note":"reply";
+        const intentId=promptMatch[2].trim();
+        const managerText=String(message.text||"").trim().slice(0,3500);
+        if(!managerText) {
+          await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:ownerId,text:"لطفاً متن را به‌صورت پیام متنی و در پاسخ به پیام راهنما ارسال کنید."})});
+          return respond({ok:true,awaiting_text:true});
+        }
+        const intent=await env.DB.prepare("SELECT i.*,c.source,c.peer_id,c.business_connection_id,c.title FROM customer_intents i LEFT JOIN conversations c ON c.id=i.conversation_id WHERE i.id=?").bind(intentId).first();
+        if(!intent) return respond({ok:false,error:"request_not_found"},404);
+        if(action==="note") {
+          const note=(String(intent.admin_note||"")?String(intent.admin_note)+"\n":"")+new Date().toISOString()+" · "+managerText;
+          await env.DB.prepare("UPDATE customer_intents SET admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(note,intentId).run();
+          await audit(env,{id:"telegram:"+ownerId,label:"مدیر تلگرام"},"customer_intent.note_added",intentId,{length:managerText.length});
+          await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:ownerId,text:"📝 یادداشت داخلی درخواست ثبت شد؛ برای مشتری ارسال نمی‌شود."})});
+          return respond({ok:true,note_saved:true});
+        }
+        if(!intent.peer_id) return respond({ok:false,error:"customer_chat_missing"},409);
+        const tgPayload={chat_id:String(intent.peer_id),text:managerText};
+        if(intent.source==="personal" && intent.business_connection_id) tgPayload.business_connection_id=intent.business_connection_id;
+        const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(tgPayload)});
+        const sentData=await sent.json().catch(()=>({}));
+        if(!sent.ok || !sentData.ok) {
+          await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:ownerId,text:"❌ ارسال پاسخ به مشتری ناموفق بود: "+String(sentData.description||"خطای تلگرام").slice(0,180)})});
+          return respond({ok:false,error:"customer_reply_failed"},502);
+        }
+        const sentMessage=sentData.result, sentAt=new Date((sentMessage.date||Math.floor(Date.now()/1000))*1000).toISOString();
+        await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'out','مدیر',?,?)").bind(id(),intent.conversation_id,String(sentMessage.message_id),managerText,sentAt).run();
+        await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(sentAt,intent.conversation_id).run();
+        await env.DB.prepare("UPDATE customer_intents SET status='answered',updated_at=CURRENT_TIMESTAMP,resolved_at=NULL WHERE id=?").bind(intentId).run();
+        await audit(env,{id:"telegram:"+ownerId,label:"مدیر تلگرام"},"customer_intent.customer_replied",intentId,{message_id:sentMessage.message_id});
+        await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:ownerId,text:"✅ پاسخ با موفقیت برای مشتری ارسال شد و وضعیت درخواست «پاسخ داده شد» ثبت شد."})});
+        return respond({ok:true,customer_notified:true,message_id:sentMessage.message_id});
+      }
       const updateId = String(update.update_id || id());
       try {
         const event = await env.DB.prepare("INSERT OR IGNORE INTO webhook_events (id,source,processed) VALUES (?,'telegram-bot',1)").bind(updateId).run();
@@ -477,7 +539,14 @@ export default {
             .bind(id(),conversationId,externalId,supportIntent.category,supportIntent.priority,supportIntent.needs_human?1:0,supportIntent.summary).run();
           if(supportIntent.needs_human || ["high","urgent"].includes(supportIntent.priority)) {
             const priorityLabel=supportIntent.priority==="urgent"?"فوری":supportIntent.priority==="high"?"بالا":"عادی";
-            await sendOwnerTelegramAlert(env,"🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 مشتری: "+title+(sender.username?" (@"+sender.username+")":"")+"\\n📌 موضوع: "+supportIntent.category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه: "+supportIntent.summary+"\\n📂 وضعیت: جدید\\n\\nبرای پاسخ‌گویی، پنل گفت‌وگو را باز کنید.",conversationId+":"+externalId);
+            const savedIntent=await env.DB.prepare("SELECT id FROM customer_intents WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
+            if(savedIntent?.id) {
+              const keyboard={inline_keyboard:[
+                [{text:"🔄 شروع بررسی",callback_data:"req:review:"+savedIntent.id},{text:"📝 یادداشت",callback_data:"req:note:"+savedIntent.id}],
+                [{text:"✉️ ارسال پاسخ",callback_data:"req:reply:"+savedIntent.id},{text:"✅ حل شد",callback_data:"req:done:"+savedIntent.id}]
+              ]};
+              await sendOwnerTelegramAlert(env,"🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 مشتری: "+title+(sender.username?" (@"+sender.username+")":"")+"\\n📌 موضوع: "+supportIntent.category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه: "+supportIntent.summary+"\\n📂 وضعیت: جدید\\n\\nبرای مدیریت درخواست، یکی از دکمه‌های زیر را انتخاب کنید.",conversationId+":"+externalId,keyboard);
+            }
           }
         }
         try {
@@ -1875,7 +1944,7 @@ async function authenticate(request,env) {
   await env.DB.prepare("UPDATE admins SET last_used_at=CURRENT_TIMESTAMP WHERE id=?").bind(admin.id).run();
   return admin;
 }
-async function sendOwnerTelegramAlert(env,text,dedupeKey="") {
+async function sendOwnerTelegramAlert(env,text,dedupeKey="",replyMarkup=null) {
   if(!env.BOT_TOKEN || !env.DB) return {sent:false,reason:"bot_or_db_missing"};
   let chatId=String(env.ADMIN_TELEGRAM_CHAT_ID||"").trim();
   if(!chatId) {
@@ -1889,7 +1958,7 @@ async function sendOwnerTelegramAlert(env,text,dedupeKey="") {
   try {
     const response=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
       method:"POST",headers:{"content-type":"application/json"},
-      body:JSON.stringify({chat_id:chatId,text:String(text||"").slice(0,3900),disable_web_page_preview:true})
+      body:JSON.stringify({chat_id:chatId,text:String(text||"").slice(0,3900),disable_web_page_preview:true,...(replyMarkup?{reply_markup:replyMarkup}:{})})
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok || !data.ok) {
