@@ -81,3 +81,52 @@ export function isCustomerMessageEcho(customerMessage, candidateReply) {
   const matched = unique.filter(token => normalizeBusinessText(candidateReply).includes(token));
   return matched.length >= 2 && matched.length / unique.length >= 0.8;
 }
+
+
+// Deterministic support triage: safe fallback when AI is unavailable and a guardrail
+// when the model under-classifies payment, complaints, or technical incidents.
+export function classifySupportIntent(value) {
+  const text = normalizeBusinessText(value);
+  const has = pattern => pattern.test(text);
+  let category = "other";
+  let priority = "normal";
+  let needs_human = false;
+  let summary = "پیام عمومی مشتری";
+  let reply = "ممنون از پیامتون 🌹 لطفاً کمی بیشتر توضیح بدید تا دقیق‌تر راهنمایی‌تون کنیم.";
+
+  const complaint = has(/شکایت|ناراضی|اعتراض|افتضاح|کلاهبردار|بازپرداخت|پس\s*دادن\s*پول|پولم\s*(?:برنگشته|رفته)/u);
+  const refund = has(/بازپرداخت|استرداد|پس\s*دادن\s*پول|پولم\s*برنگشته/u);
+  const paymentFailure = has(/پرداخت\s*(?:ناموفق|ناموفق\s*بود)|واریز\s*(?:کردم|زدم).{0,20}(?:ثبت|تأیید|تایید)\s*نشد|رسید.{0,20}(?:تأیید|تایید)\s*نشد/u);
+  const receipt = has(/رسید|فیش\s*واریز|واریز\s*کردم/u);
+  const technical = has(/وصل\s*نمی?شه|اتصال\s*(?:ندارم|برقرار\s*نمیشه)|قطع\s*و\s*وصل|قطعی|کند\s*شده|سرعت\s*(?:پایین|کمه)|کار\s*نمی?کنه|خطا|ارور|مشکل\s*(?:فنی|اتصال)|کانکت\s*نمی?شه/u);
+  const urgent = has(/فوری|اضطراری|همین\s*الان|هک\s*شدم|سرقت\s*(?:حساب|اطلاعات)|دسترسی\s*غیرمجاز/u);
+
+  if (complaint || refund) {
+    category = "complaint"; priority = urgent ? "urgent" : "high"; needs_human = true;
+    summary = refund ? "درخواست بازپرداخت یا استرداد وجه" : "شکایت یا نارضایتی مشتری";
+    reply = "متوجه نگرانی‌تون هستم. درخواست شما برای بررسی مستقیم به مدیر ارجاع شد؛ نتیجه پس از بررسی اعلام می‌شه.";
+  } else if (paymentFailure) {
+    category = "payment"; priority = "high"; needs_human = true;
+    summary = "مشکل در ثبت یا تأیید پرداخت";
+    reply = "پیام و اطلاعات پرداخت شما دریافت شد. بررسی وضعیت پرداخت توسط مدیر انجام می‌شه؛ لطفاً رسید واریز رو هم ارسال کنید.";
+  } else if (receipt) {
+    category = "payment"; priority = "normal"; needs_human = true;
+    summary = "ارسال رسید؛ نیازمند بررسی دستی پرداخت";
+    reply = "رسید شما دریافت شد و برای بررسی پرداخت به مدیر ارجاع شد. فعال‌سازی پس از تأیید مدیر انجام می‌شه.";
+  } else if (technical) {
+    category = "support"; priority = urgent ? "urgent" : "high"; needs_human = true;
+    summary = "گزارش مشکل فنی یا اتصال سرویس";
+    reply = "مشکل شما دریافت شد و برای بررسی فنی به مدیر ارجاع شد. اگر ممکنه نام برنامه و متن خطا رو هم بفرستید.";
+  } else if (has(/تمدید|شارژ\s*(?:کن|کنید|اکانت|اشتراک)?|منقضی|تمام\s*شد/u)) {
+    category = "renewal"; summary = "درخواست تمدید یا شارژ اشتراک";
+    reply = "برای تمدید، گزینه «تمدید اشتراک» رو انتخاب کنید تا درخواست‌تون ثبت و توسط مدیر بررسی بشه.";
+  } else if (has(/خرید|تهیه\s*اشتراک|اشتراک\s*جدید/u)) {
+    category = "purchase"; summary = "درخواست خرید اشتراک";
+    reply = "برای خرید، گزینه «خرید اشتراک» رو انتخاب کنید تا پلن موردنظرتون ثبت بشه.";
+  } else if (has(/قیمت|تعرفه|چند\s*تومن|هزینه|مبلغ/u)) {
+    category = "price"; summary = "پرسش درباره قیمت یا تعرفه";
+    reply = "پلن‌های اشتراک یک‌ماهه، دوماهه و سه‌ماهه موجوده. بفرمایید کدوم مدت مدنظرتونه تا راهنمایی‌تون کنم.";
+  }
+  if (urgent && category !== "other" && priority === "normal") priority = "high";
+  return { category, priority, needs_human, summary, reply };
+}
