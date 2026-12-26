@@ -85,3 +85,26 @@ test("detects copied customer wording despite punctuation", async () => {
   assert.equal(isCustomerMessageEcho("سلام داداش خوبی", "سلام داداش خوبی، متوجه شدم"), true);
   assert.equal(isCustomerMessageEcho("سلام", "سلام، خوش اومدی"), false);
 });
+
+
+test("classifies common customer intents without AI", async () => {
+  const { classifySupportIntent } = await import("./business-secretary-utils.js");
+  assert.equal(classifySupportIntent("می‌خوام اشتراک جدید بخرم").category, "purchase");
+  assert.equal(classifySupportIntent("لطفاً اکانتم رو تمدید کن").category, "renewal");
+  assert.equal(classifySupportIntent("قیمت اشتراک سه ماهه چنده؟").category, "price");
+  assert.equal(classifySupportIntent("رسید واریز رو فرستادم").needs_human, true);
+});
+
+test("escalates complaints, payment failures and technical incidents", async () => {
+  const { classifySupportIntent } = await import("./business-secretary-utils.js");
+  const complaint = classifySupportIntent("از سرویس ناراضی‌ام، پولم رو پس بدید");
+  assert.equal(complaint.category, "complaint");
+  assert.equal(complaint.needs_human, true);
+  assert.equal(complaint.priority, "high");
+  const payment = classifySupportIntent("پرداخت کردم ولی ثبت نشد");
+  assert.equal(payment.category, "payment");
+  assert.equal(payment.needs_human, true);
+  const support = classifySupportIntent("VPN وصل نمیشه و خطا میده");
+  assert.equal(support.category, "support");
+  assert.equal(support.needs_human, true);
+});
