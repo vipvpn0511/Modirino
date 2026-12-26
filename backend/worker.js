@@ -1037,7 +1037,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       message.audio?{type:"audio",file_id:message.audio.file_id,file_name:message.audio.file_name||null,mime_type:message.audio.mime_type||"audio/mpeg",file_size:message.audio.file_size||null}:
       message.voice?{type:"voice",file_id:message.voice.file_id,file_name:null,mime_type:"audio/ogg",file_size:message.voice.file_size||null}:null;
     const activeTakeover=await env.DB.prepare("SELECT paused_until FROM telegram_business_chat_control WHERE peer_id=? AND paused_until>datetime('now')").bind(peerId).first();
-    if(activeTakeover) {
+    if(activeTakeover && !/saronet/i.test(String(message.text||message.caption||""))) {
       const pausedBody=String(message.text||message.caption||(media?"["+media.type+"]":"[پیام چندرسانه‌ای]")).slice(0,8000);
       await upsertConversation(1);
       const pausedInserted=await saveMessage("in",title,pausedBody,externalId,sentAt,true);
@@ -1179,7 +1179,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     } else if(asksRenewal) {
       // Renewal is always a human-review flow. Never let the model invent a plan,
       // amount, payment instructions, or card number for a renewal request.
-      reply="درخواست تمدید شما دریافت شد و برای بررسی به مدیریت ارجاع می‌شود. مبلغ و مدت اشتراک پس از بررسی سوابق شما توسط مدیر اعلام خواهد شد. لطفاً تا اعلام مبلغ دقیق، واریزی انجام ندهید.";
+      reply=isSaroNetAccountCode?"اکانت شما توسط مدیر بررسی و تمدید خواهد شد.":"درخواست تمدید شما دریافت شد و برای بررسی به مدیریت ارجاع می‌شود. مبلغ و مدت اشتراک پس از بررسی سوابق شما توسط مدیر اعلام خواهد شد. لطفاً تا اعلام مبلغ دقیق، واریزی انجام ندهید.";
     } else if(asksPayment||asksPurchase) {
       // Purchases and payment questions must not be answered with model-generated financial details.
       reply="درخواست شما برای بررسی به مدیریت ارجاع شد. مبلغ و اطلاعات پرداخت پس از بررسی و اعلام مدیر در اختیارتان قرار می‌گیرد.";
