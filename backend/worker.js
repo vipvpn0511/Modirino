@@ -469,6 +469,10 @@ export default {
           if(isCardNumberRequest(message.text)) supportIntent={...supportIntent,category:"payment",summary:"درخواست شماره کارت پرداخت"};
           await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
             .bind(id(),conversationId,externalId,supportIntent.category,supportIntent.priority,supportIntent.needs_human?1:0,supportIntent.summary).run();
+          if(supportIntent.needs_human || ["high","urgent"].includes(supportIntent.priority)) {
+            const priorityLabel=supportIntent.priority==="urgent"?"فوری":supportIntent.priority==="high"?"بالا":"عادی";
+            await sendOwnerTelegramAlert(env,"🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 مشتری: "+title+(sender.username?" (@"+sender.username+")":"")+"\\n📌 موضوع: "+supportIntent.category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه: "+supportIntent.summary+"\\n📂 وضعیت: جدید\\n\\nبرای پاسخ‌گویی، پنل گفت‌وگو را باز کنید.",conversationId+":"+externalId);
+          }
         }
         try {
               let matched=[];
@@ -1838,6 +1842,35 @@ async function authenticate(request,env) {
   await env.DB.prepare("UPDATE admins SET last_used_at=CURRENT_TIMESTAMP WHERE id=?").bind(admin.id).run();
   return admin;
 }
+async function sendOwnerTelegramAlert(env,text,dedupeKey="") {
+  if(!env.BOT_TOKEN || !env.DB) return {sent:false,reason:"bot_or_db_missing"};
+  let chatId=String(env.ADMIN_TELEGRAM_CHAT_ID||"").trim();
+  if(!chatId) {
+    const owner=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+    chatId=String(owner?.owner_user_id||"").trim();
+  }
+  if(!chatId) {
+    await audit(env,{id:"system",label:"مدیرینو"},"telegram.admin_notification.skipped","owner",{reason:"owner_chat_not_configured",dedupe_key:dedupeKey});
+    return {sent:false,reason:"owner_chat_not_configured"};
+  }
+  try {
+    const response=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{
+      method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({chat_id:chatId,text:String(text||"").slice(0,3900),disable_web_page_preview:true})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok || !data.ok) {
+      await audit(env,{id:"system",label:"مدیرینو"},"telegram.admin_notification.failed","owner",{http_status:response.status,description:String(data.description||"sendMessage failed").slice(0,180),dedupe_key:dedupeKey});
+      return {sent:false,reason:"telegram_send_failed"};
+    }
+    await audit(env,{id:"system",label:"مدیرینو"},"telegram.admin_notification.sent","owner",{message_id:data.result?.message_id||null,dedupe_key:dedupeKey});
+    return {sent:true};
+  } catch(error) {
+    await audit(env,{id:"system",label:"مدیرینو"},"telegram.admin_notification.failed","owner",{error:String(error?.message||error).slice(0,180),dedupe_key:dedupeKey});
+    return {sent:false,reason:"network_error"};
+  }
+}
+
 async function audit(env,actor,action,target,details) {
   try { await env.DB.prepare("INSERT INTO audit_logs(id,actor_id,actor_label,action,target,details) VALUES(?,?,?,?,?,?)").bind(id(),actor?.id||"system",actor?.label||"سیستم",action,target||"",JSON.stringify(details||{})).run(); } catch {}
 }
