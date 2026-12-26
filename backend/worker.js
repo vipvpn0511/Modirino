@@ -432,8 +432,6 @@ export default {
             if(!supportIntent.reply) supportIntent.reply=supportIntent.needs_human
               ?"پیامتون دریافت شد و برای بررسی دقیق‌تر به مدیر ارجاع شد. پس از بررسی از همین‌جا پاسخ می‌دیم."
               :"ممنون از پیامتون. لطفاً کمی بیشتر توضیح بدید تا بهتر راهنمایی‌تون کنیم.";
-    await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
-              .bind(id(),conversationId,externalId,supportIntent.category,supportIntent.priority,supportIntent.needs_human?1:0,supportIntent.summary).run();
             if(isCardNumberRequest(message.text)) {
               supportIntent={category:"payment",priority:"normal",needs_human:false,summary:"درخواست شماره کارت پرداخت",reply:getPaymentCardReply(env)};
             }
@@ -466,6 +464,11 @@ export default {
           } catch(aiError) {
             await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.error",conversationId,{error:String(aiError?.message||aiError).slice(0,180)});
           }
+        }
+        if(message.text && !command.startsWith("/") && supportIntent) {
+          if(isCardNumberRequest(message.text)) supportIntent={...supportIntent,category:"payment",summary:"درخواست شماره کارت پرداخت"};
+          await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
+            .bind(id(),conversationId,externalId,supportIntent.category,supportIntent.priority,supportIntent.needs_human?1:0,supportIntent.summary).run();
         }
         try {
               let matched=[];
