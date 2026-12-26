@@ -366,6 +366,12 @@ export default {
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
         const command = String(message.text || "").trim().split(/\s+/)[0].toLowerCase();
+        if(command==="/start" || command==="/menu") {
+          const owner=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+          if(owner?.owner_user_id && String(owner.owner_user_id)===String(sender.id||"")) {
+            await sendOwnerTelegramAlert(env,"✅ اتصال اعلان‌های مدیرینو فعال است. از این پس درخواست‌های مهم مشتریان مستقیماً در همین گفت‌وگو ارسال می‌شوند.","owner-start-confirmation");
+          }
+        }
         if (command === "/start" || command === "/menu" || isFirstContact) {
           const welcome = "سلام "+(sender.first_name || "دوست عزیز")+" عزیز! 👋\nبه خدمات ما خوش آمدید.\n\nبرای ادامه، یکی از گزینه‌های زیر را انتخاب کنید:";
           await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
