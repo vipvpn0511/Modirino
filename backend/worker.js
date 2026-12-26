@@ -683,6 +683,38 @@ export default {
       const { results } = await env.DB.prepare(sql).bind(...args).all();
       return respond({ ok: true, conversations: results });
     }
+
+    if (url.pathname === "/api/customer-intents" && request.method === "GET") {
+      if (!env.DB) return respond({ok:false,error:"database_not_configured"},503);
+      if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
+      const status=(url.searchParams.get("status")||"").trim();
+      const category=(url.searchParams.get("category")||"").trim();
+      const priority=(url.searchParams.get("priority")||"").trim();
+      let sql="SELECT i.id,i.conversation_id,i.external_id,i.category,i.priority,i.needs_human,i.summary,i.status,i.admin_note,i.created_at,i.updated_at,i.resolved_at,c.peer_id,c.title AS customer_name,c.username,c.source FROM customer_intents i LEFT JOIN conversations c ON c.id=i.conversation_id WHERE 1=1";
+      const args=[];
+      if(status){sql+=" AND i.status=?";args.push(status)}
+      if(category){sql+=" AND i.category=?";args.push(category)}
+      if(priority){sql+=" AND i.priority=?";args.push(priority)}
+      sql+=" ORDER BY CASE i.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, CASE i.status WHEN 'new' THEN 0 WHEN 'reviewing' THEN 1 WHEN 'answered' THEN 2 ELSE 3 END, i.created_at DESC LIMIT 200";
+      const {results}=await env.DB.prepare(sql).bind(...args).all();
+      return respond({ok:true,requests:results||[]});
+    }
+    if (url.pathname.startsWith("/api/customer-intents/") && request.method==="POST") {
+      const actor=await authenticate(request,env);
+      if(!actor || actor.role==="viewer") return respond({ok:false,error:"forbidden"},403);
+      const requestId=decodeURIComponent(url.pathname.slice("/api/customer-intents/".length));
+      if(!requestId || requestId.includes("/")) return respond({ok:false,error:"invalid_request"},400);
+      const data=await safeJson(request);
+      const status=["new","reviewing","answered","resolved"].includes(data?.status)?data.status:null;
+      if(!status) return respond({ok:false,error:"invalid_status"},400);
+      const existing=await env.DB.prepare("SELECT id FROM customer_intents WHERE id=?").bind(requestId).first();
+      if(!existing) return respond({ok:false,error:"request_not_found"},404);
+      const note=String(data?.admin_note||"").trim().slice(0,2000);
+      await env.DB.prepare("UPDATE customer_intents SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP,resolved_at=CASE WHEN ?='resolved' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(status,note,status,requestId).run();
+      await audit(env,actor,"customer_intent.update",requestId,{status,note_length:note.length});
+      return respond({ok:true,request:await env.DB.prepare("SELECT * FROM customer_intents WHERE id=?").bind(requestId).first()});
+    }
+
     if (url.pathname === "/api/orders" && request.method === "GET") {
       if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const status=(url.searchParams.get("status")||"").trim();
@@ -1768,6 +1800,13 @@ async function ensureSchema(env) {
     await env.DB.prepare("INSERT OR IGNORE INTO sms_ai_settings(id,auto_reply_enabled) VALUES(1,0)").run();
     await env.DB.prepare("INSERT OR IGNORE INTO ai_settings(id,auto_reply_enabled) VALUES(1,0)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_intents(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',needs_human INTEGER NOT NULL DEFAULT 0,summary TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
+    for (const column of [
+      "ALTER TABLE customer_intents ADD COLUMN status TEXT NOT NULL DEFAULT 'new'",
+      "ALTER TABLE customer_intents ADD COLUMN admin_note TEXT NOT NULL DEFAULT ''",
+      "ALTER TABLE customer_intents ADD COLUMN updated_at TEXT DEFAULT CURRENT_TIMESTAMP",
+      "ALTER TABLE customer_intents ADD COLUMN resolved_at TEXT"
+    ]) { try { await env.DB.prepare(column).run(); } catch {} }
+    await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_intents_status ON customer_intents(status,priority,created_at DESC)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_customer_intents_priority ON customer_intents(needs_human,priority,created_at DESC)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS subscription_orders (id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,peer_id TEXT NOT NULL,customer_name TEXT NOT NULL,username TEXT,order_type TEXT NOT NULL CHECK(order_type IN ('purchase','renewal')),plan_code TEXT NOT NULL,plan_title TEXT NOT NULL,amount_toman INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending_review' CHECK(status IN ('pending_review','approved','rejected')),admin_note TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     try { await env.DB.prepare("ALTER TABLE subscription_orders ADD COLUMN receipt_message_id TEXT").run(); } catch {}
