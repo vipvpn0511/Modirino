@@ -24,8 +24,10 @@ export function classifyBusinessMessage(value) {
   const asksPurchase = /خرید|تهیه|فعال\s*سازی/i.test(text) && hasServiceContext;
   const asksDuration = /چند\s*ماهه|چند\s*ماه\s*(?:هست|دارین|دارید|می?شه|می?باشد)|پلن|مدت\s*(?:اشتراک|سرویس)|یک\s*ماهه|دو\s*ماهه|سه\s*ماهه/i.test(text);
   const asksAmount = /مبلغ|قیمت|هزینه|تعرفه|چند\s*تومن|چقدر\s*(?:میشه|هست)/i.test(text);
-  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || asksPayment || asksCard || ((asksDuration || asksAmount) && hasServiceContext);
-  return { text, mentionsVpn, greeting, asksDownload, asksFeatures, asksRenewal, asksCard, asksPayment, asksPurchase, asksDuration, asksAmount, hasServiceContext, explicitVpnRelated };
+  const asksComplaint = /ناراضی|راضی\s*نیستم|اعتراض|شکایت|افتضاح|کلاهبردار|بازپرداخت|پس\s*دادن\s*پول|پولم\s*(?:برنگشته|رفته)/i.test(text);
+  const asksTechnicalSupport = /وصل\s*نمی?شه|اتصال\s*(?:ندارم|برقرار\s*نمیشه)|قطع\s*و\s*وصل|قطعی|کند\s*شده|سرعت\s*(?:پایین|کمه)|کار\s*نمی?کنه|کانکت\s*نمی?شه|خطا|ارور|مشکل\s*(?:فنی|اتصال)/i.test(text);
+  const explicitVpnRelated = mentionsVpn || asksDownload || asksFeatures || asksRenewal || asksPurchase || asksPayment || asksCard || asksComplaint || (asksTechnicalSupport && hasServiceContext) || ((asksDuration || asksAmount) && hasServiceContext);
+  return { text, mentionsVpn, greeting, asksDownload, asksFeatures, asksRenewal, asksCard, asksPayment, asksPurchase, asksDuration, asksAmount, asksComplaint, asksTechnicalSupport, hasServiceContext, explicitVpnRelated };
 }
 
 export function parseBusinessAiJson(value) {
