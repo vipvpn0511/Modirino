@@ -723,9 +723,32 @@ export default {
       const existing=await env.DB.prepare("SELECT id FROM customer_intents WHERE id=?").bind(requestId).first();
       if(!existing) return respond({ok:false,error:"request_not_found"},404);
       const note=String(data?.admin_note||"").trim().slice(0,2000);
+      const customerReply=String(data?.customer_reply||"").trim().slice(0,3500);
+      const intent=await env.DB.prepare("SELECT i.*,c.source,c.peer_id,c.business_connection_id,c.title AS customer_name FROM customer_intents i LEFT JOIN conversations c ON c.id=i.conversation_id WHERE i.id=?").bind(requestId).first();
+      if(!intent) return respond({ok:false,error:"request_not_found"},404);
+      let sentMessage=null;
+      if(customerReply) {
+        if(!env.BOT_TOKEN) return respond({ok:false,error:"bot_token_not_configured"},503);
+        const statusLabels={new:"جدید",reviewing:"در حال بررسی",answered:"پاسخ داده شد",resolved:"حل شد"};
+        const customerText="📌 به‌روزرسانی درخواست شما در مدیرینو\nوضعیت: "+statusLabels[status]+"\n\n"+customerReply;
+        const payload={chat_id:intent.peer_id,text:customerText};
+        if(intent.source==="personal") {
+          if(!intent.business_connection_id) return respond({ok:false,error:"business_connection_unavailable"},409);
+          payload.business_connection_id=intent.business_connection_id;
+        } else if(intent.source!=="bot") {
+          return respond({ok:false,error:"unsupported_customer_channel"},409);
+        }
+        const tg=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+        const result=await tg.json().catch(()=>({}));
+        if(!tg.ok || !result.ok) return respond({ok:false,error:"telegram_send_failed",description:result.description||"Telegram API error"},502);
+        sentMessage=result.result||{};
+        const sentAt=new Date((sentMessage.date||Math.floor(Date.now()/1000))*1000).toISOString();
+        await env.DB.prepare("INSERT OR IGNORE INTO messages(id,conversation_id,external_id,direction,sender_name,body,sent_at) VALUES(?,?,?,'out','مدیرینو',?,?)").bind(id(),intent.conversation_id,String(sentMessage.message_id||id()),customerText,sentAt).run();
+        await env.DB.prepare("UPDATE conversations SET last_message_at=?,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(sentAt,intent.conversation_id).run();
+      }
       await env.DB.prepare("UPDATE customer_intents SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP,resolved_at=CASE WHEN ?='resolved' THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id=?").bind(status,note,status,requestId).run();
-      await audit(env,actor,"customer_intent.update",requestId,{status,note_length:note.length});
-      return respond({ok:true,request:await env.DB.prepare("SELECT * FROM customer_intents WHERE id=?").bind(requestId).first()});
+      await audit(env,actor,customerReply?"customer_intent.reply_and_update":"customer_intent.update",requestId,{status,note_length:note.length,customer_notified:Boolean(sentMessage)});
+      return respond({ok:true,customer_notified:Boolean(sentMessage),request:await env.DB.prepare("SELECT * FROM customer_intents WHERE id=?").bind(requestId).first()});
     }
 
     if (url.pathname === "/api/orders" && request.method === "GET") {
