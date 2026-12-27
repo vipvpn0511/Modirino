@@ -264,10 +264,6 @@ export default {
         const callbackName = [callbackUser.first_name,callbackUser.last_name].filter(Boolean).join(" ") || "کاربر تلگرام";
         const conversationId = "bot:" + callbackChatId;
         try {
-          await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery", {
-            method:"POST", headers:{"content-type":"application/json"},
-            body:JSON.stringify({callback_query_id:callback.id})
-          });
           const send = async (text, reply_markup) => fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
             method:"POST", headers:{"content-type":"application/json"},
             body:JSON.stringify({chat_id:callbackChatId,text,reply_markup})
@@ -277,8 +273,10 @@ export default {
             const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||ownerRow?.owner_user_id||"").trim();
             if(!ownerId || String(callbackUser.id||"")!==ownerId || callbackChatId!==ownerId) {
               await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({callback_query_id:callback.id,text:"این دکمه فقط برای مدیر اصلی فعال است.",show_alert:true})});
-              return respond({ok:false,error:"owner_only"},403);
+              await audit(env,{id:"telegram:"+String(callbackUser.id||"unknown"),label:callbackName},"customer_intent.button_denied","telegram_callback",{callback_data:callbackData,chat_id:callbackChatId});
+              return respond({ok:true,denied:true});
             }
+            await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({callback_query_id:callback.id})});
             const parts=callbackData.split(":"), action=parts[1], intentId=parts.slice(2).join(":");
             if(!["review","note","reply","done"].includes(action) || !intentId || intentId.length>64) return respond({ok:false,error:"invalid_request_action"},400);
             const intent=await env.DB.prepare("SELECT i.*,c.source,c.peer_id,c.business_connection_id,c.title FROM customer_intents i LEFT JOIN conversations c ON c.id=i.conversation_id WHERE i.id=?").bind(intentId).first();
@@ -287,9 +285,13 @@ export default {
             if(action==="review" || action==="done") {
               const status=action==="review"?"reviewing":"resolved";
               await env.DB.prepare("UPDATE customer_intents SET status=?,updated_at=CURRENT_TIMESTAMP,resolved_at=? WHERE id=?").bind(status,action==="done"?new Date().toISOString():null,intentId).run();
-              await audit(env,actor,action==="review"?"customer_intent.reviewing":"customer_intent.resolved",intentId,{source:"telegram_bot"});
-              await send(action==="review"?"🔄 درخواست به وضعیت «در حال بررسی» تغییر کرد.":"✅ درخواست بسته و به‌عنوان «حل‌شده» ثبت شد.");
-              return respond({ok:true,status});
+              const verified=await env.DB.prepare("SELECT status FROM customer_intents WHERE id=?").bind(intentId).first();
+              if(verified?.status!==status) throw new Error("customer_intent_status_not_persisted");
+              await audit(env,actor,action==="review"?"customer_intent.reviewing":"customer_intent.resolved",intentId,{source:"telegram_bot",verified_status:verified.status});
+              const sent=await send(action==="review"?"🔄 درخواست به وضعیت «در حال بررسی» تغییر کرد.":"✅ درخواست بسته و به‌عنوان «حل‌شده» ثبت شد.");
+              const sentData=await sent.json().catch(()=>({}));
+              if(!sent.ok || !sentData.ok) await audit(env,actor,"customer_intent.status_confirmation_failed",intentId,{description:sentData.description||"sendMessage failed"});
+              return respond({ok:true,status:verified.status,confirmation_sent:Boolean(sent.ok&&sentData.ok)});
             }
             const prompt=action==="note"?"📝 ثبت یادداشت داخلی":"✉️ ارسال پاسخ به مشتری";
             await send(prompt+"\nبرای درخواست "+intentId+"\nلطفاً روی همین پیام Reply کنید و متن را بفرستید.",{force_reply:true,selective:true});
