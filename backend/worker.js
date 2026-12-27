@@ -1286,7 +1286,13 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     await sendPushToAll(env,{title:(needsHuman?"⚠️ نیازمند بررسی · ":"VPN · ")+title,body:summary.slice(0,180),conversation_id:conversationId,url:"https://vipvpn0511.github.io/Modirino/?conversation="+encodeURIComponent(conversationId),tag:"modirino-business-"+conversationId+"-"+externalId}).catch(error=>audit(env,{id:"system",label:"مدیرینو"},"push.business_delivery_failed",conversationId,{error:String(error?.message||error).slice(0,180)}));
     if(needsHuman || priority==="high" || priority==="urgent") {
       const priorityLabel=priority==="urgent"?"فوری":priority==="high"?"بالا":"عادی";
-      await sendOwnerTelegramAlert(env,"🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 مشتری: "+title+(sender.username?" (@"+sender.username+")":"")+"\\n📌 موضوع: "+category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه: "+summary+"\\n📂 وضعیت: جدید\\n\\nاین پیام از گفت‌وگوی تلگرام بیزینس دریافت شده است.",conversationId+":"+externalId);
+      const savedIntent=await env.DB.prepare("SELECT id FROM customer_intents WHERE conversation_id=? AND external_id=?").bind(conversationId,externalId).first();
+      const keyboard=savedIntent?.id?{inline_keyboard:[
+        [{text:"🔄 شروع بررسی",callback_data:"req:review:"+savedIntent.id},{text:"📝 یادداشت",callback_data:"req:note:"+savedIntent.id}],
+        [{text:"✉️ ارسال پاسخ",callback_data:"req:reply:"+savedIntent.id},{text:"✅ حل شد",callback_data:"req:done:"+savedIntent.id}]
+      ]}:null;
+      const alert=await sendOwnerTelegramAlert(env,"🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 مشتری: "+title+(sender.username?" (@"+sender.username+")":"")+"\\n📌 موضوع: "+category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه: "+summary+"\\n📂 وضعیت: جدید\\n\\nاین پیام از گفت‌وگوی تلگرام بیزینس دریافت شده است.",conversationId+":"+externalId,keyboard);
+      if(!alert.sent) await audit(env,{id:"system",label:"مدیرینو"},"telegram.business.owner_alert_failed",conversationId,{reason:alert.reason||"unknown",keyboard_attached:Boolean(keyboard)});
     }
 
     if(!settings?.enabled||!connection.can_reply) {
