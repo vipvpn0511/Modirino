@@ -1361,9 +1361,24 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       reply="پیام شما به موضوع خدمات VPN مربوط نیست و برای همین پاسخ خودکار ارسال نمی‌شود.";
     }
     reply=cleanBusinessReply(reply);
+    // The customer's Telegram chat already identifies the account. Never repeatedly request a username.
+    if(/نام\s*کاربری|یوزرنیم|username/i.test(reply)) {
+      reply=asksRenewal
+        ?"درخواست تمدید شما دریافت شده و برای بررسی به مدیر ارجاع شده است. نتیجه پس از بررسی سوابق به شما اطلاع داده می‌شود."
+        :"پیام شما دریافت شد و در حال بررسی است. اگر اطلاعات تکمیلی لازم باشد، فقط یک‌بار از شما درخواست می‌شود.";
+      await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.username_prompt_blocked",conversationId,{message_id:externalId});
+    }
     // Greeting replies already contain the offline assistant introduction; never prepend it twice.
     if(firstReplyIntro&&reply&&!firstGreeting) reply=firstReplyIntro+reply;
-    if(!sent&&reply) sent=await sendBusinessText(reply);
+    // Suppress an identical automated reply repeated within two minutes (e.g. Telegram retries or repeated prompts).
+    if(!sent&&reply) {
+      const recentDuplicate=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body=? AND julianday(sent_at)>=julianday('now','-2 minutes') ORDER BY sent_at DESC LIMIT 1").bind(conversationId,reply).first();
+      if(recentDuplicate) {
+        await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.duplicate_reply_suppressed",conversationId,{message_id:externalId,reply_length:reply.length});
+        return finish({ok:true,stored:true,auto_reply:false,duplicate_reply_suppressed:true});
+      }
+      sent=await sendBusinessText(reply);
+    }
     if(!sent) return finish({ok:false,stored:true,auto_reply:false,send_failed:true,telegram_error:lastTelegramSendError},502,false);
     await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.auto_reply",conversationId,{message_id:sent.message_id,category,needs_human:needsHuman,model_failed:modelFailed});
     return finish({ok:true,stored:true,vpn_related:true,auto_reply:true,human_review:needsHuman,category});
