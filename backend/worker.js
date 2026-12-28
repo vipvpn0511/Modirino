@@ -1094,7 +1094,10 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     if(Number(claim?.meta?.changes||0)!==1) {
       const prior=await env.DB.prepare("SELECT processed FROM webhook_events WHERE id=?").bind(updateId).first();
       if(Number(prior?.processed||0)===1) return respond({ok:true,duplicate:true});
-      return respond({ok:false,error:"business_update_processing_retry"},503);
+      // Telegram retries webhook deliveries whenever it receives a non-2xx response.
+      // An update already claimed by another Worker request must be acknowledged,
+      // not answered with 503, otherwise concurrent retries can amplify duplicate replies.
+      return respond({ok:true,duplicate:true,in_progress:true});
     }
     eventClaimed=true;
 
