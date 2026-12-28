@@ -1194,6 +1194,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const body=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
     const intent=classifyBusinessMessage(body);
     const asksUsername=/(نام\\s*کاربری|یوزرنیم|username)/i.test(body) && !/(saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9]*/i.test(body);
+    const awaitingFilterUsername=Boolean(await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body LIKE '%نام کاربری فیلترشکن%' AND julianday(sent_at)>=julianday('now','-1 day') ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first());
+    const isFilterUsernameReply=awaitingFilterUsername&&/^[a-zA-Z0-9_.@-]{3,64}$/.test(body.trim());
     const filterAccountMatch=body.match(/(?:saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9_-]*/i);
     const filterAccount=filterAccountMatch?filterAccountMatch[0]:"";
     const profileUrl=sender.username?"https://t.me/"+sender.username:"tg://user?id="+peerId;
@@ -1236,7 +1238,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const isGreeting=!contactRequest&&!intent.explicitVpnRelated && body.length<=180 &&
       /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر|داداش|رفیق)(?:[\s،,!؟؛.]|$)/.test(normalizedBody);
     const firstGreeting=isGreeting&&!hasAssistantIntro;
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||firstGreeting||contactRequest||isSaroNetAccountCode||asksUsername;
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||firstGreeting||contactRequest||isSaroNetAccountCode||asksUsername||isFilterUsernameReply;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
       return finish({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
@@ -1302,9 +1304,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const asksCard=intent.asksCard;
     const asksComplaint=intent.asksComplaint||parsed?.category==="complaint";
     const asksTechnicalSupport=intent.asksTechnicalSupport||parsed?.category==="connection"||parsed?.category==="support";
-    const needsHuman=asksUsername||asksRenewal||asksPayment||asksPurchase||asksPrice||asksComplaint||asksTechnicalSupport||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
+    const needsHuman=asksUsername||isFilterUsernameReply||asksRenewal||asksPayment||asksPurchase||asksPrice||asksComplaint||asksTechnicalSupport||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
     const priority=needsHuman?"high":(["normal","high","urgent"].includes(parsed?.priority)?parsed.priority:"normal");
-    const category=asksUsername?"support":isGreeting?"other":asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
+    const category=(asksUsername||isFilterUsernameReply)?"support":isGreeting?"other":asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
     const summary=String(parsed?.summary||body).slice(0,400);
     await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
       .bind(id(),conversationId,externalId,category,priority,needsHuman?1:0,summary).run();
@@ -1339,6 +1341,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     let sent=null;
     if(asksUsername) {
       reply=usernamePromptAlreadySent?"لطفاً نام کاربری اکانت فیلترشکن را در همین گفتگو ارسال کنید؛ درخواست شما برای بررسی ثبت شده است.":"برای بررسی اکانت، لطفاً نام کاربری فیلترشکن سارونت یا تونلینو را همین‌جا ارسال کنید.";
+    } else if(isFilterUsernameReply) {
+      reply="نام کاربری اکانت دریافت شد و برای بررسی به مدیر ارجاع شد.";
     } else if(contactRequest) {
       if(asksWhatsApp) {
         reply="برای ارتباط در واتساپ از این لینک استفاده کنید:\nhttps://wa.me/989300517581";
