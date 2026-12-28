@@ -1193,6 +1193,11 @@ async function processBusinessTelegramUpdate(env,update,respond) {
 
     const body=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
     const intent=classifyBusinessMessage(body);
+    const asksUsername=/(نام\\s*کاربری|یوزرنیم|username)/i.test(body) && !/(saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9]*/i.test(body);
+    const filterAccountMatch=body.match(/(?:saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9_-]*/i);
+    const filterAccount=filterAccountMatch?filterAccountMatch[0]:"";
+    const profileUrl=sender.username?"https://t.me/"+sender.username:"tg://user?id="+peerId;
+    const requestDate=new Date(sentAt).toLocaleString("fa-IR",{timeZone:"Asia/Tehran",dateStyle:"short",timeStyle:"short"});
     const media=message.photo?.at(-1)?{type:"photo",file_id:message.photo.at(-1).file_id,file_name:null,mime_type:"image/jpeg",file_size:message.photo.at(-1).file_size||null}:
       message.document?{type:"document",file_id:message.document.file_id,file_name:message.document.file_name||"فایل",mime_type:message.document.mime_type||"application/octet-stream",file_size:message.document.file_size||null}:
       message.video?{type:"video",file_id:message.video.file_id,file_name:null,mime_type:message.video.mime_type||"video/mp4",file_size:message.video.file_size||null}:
@@ -1231,7 +1236,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const isGreeting=!contactRequest&&!intent.explicitVpnRelated && body.length<=180 &&
       /^(سلام|درود|وقت بخیر|صبح بخیر|عصر بخیر|شب بخیر|خوبی|چطوری|چه خبر|داداش|رفیق)(?:[\s،,!؟؛.]|$)/.test(normalizedBody);
     const firstGreeting=isGreeting&&!hasAssistantIntro;
-    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||firstGreeting||contactRequest||isSaroNetAccountCode;
+    const isRelevant=intent.explicitVpnRelated||mediaLooksLikeReceipt||firstGreeting||contactRequest||isSaroNetAccountCode||asksUsername;
     if(!isRelevant) {
       await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.non_vpn_ignored",conversationId,{message_id:externalId,model_failed:false});
       return finish({ok:true,stored:false,auto_reply:false,reason:"not_vpn_related"});
@@ -1291,14 +1296,15 @@ async function processBusinessTelegramUpdate(env,update,respond) {
 
     const asksPrice=intent.asksAmount||intent.asksDuration||/قیمت|هزینه|تعرفه|چند تومن|چقدر میشه/i.test(intent.text);
     const asksRenewal=isSaroNetAccountCode||intent.asksRenewal||parsed?.category==="renewal";
+    const usernamePromptAlreadySent=asksUsername?Boolean(await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body LIKE '%نام کاربری اکانت فیلترشکن%' AND julianday(sent_at)>=julianday('now','-1 day') LIMIT 1").bind(conversationId).first()):false;
     const asksPayment=intent.asksPayment||mediaLooksLikeReceipt||parsed?.category==="payment";
     const asksPurchase=intent.asksPurchase||parsed?.category==="purchase";
     const asksCard=intent.asksCard;
     const asksComplaint=intent.asksComplaint||parsed?.category==="complaint";
     const asksTechnicalSupport=intent.asksTechnicalSupport||parsed?.category==="connection"||parsed?.category==="support";
-    const needsHuman=asksRenewal||asksPayment||asksPurchase||asksPrice||asksComplaint||asksTechnicalSupport||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
+    const needsHuman=asksUsername||asksRenewal||asksPayment||asksPurchase||asksPrice||asksComplaint||asksTechnicalSupport||parsed?.needs_human===true||parsed?.priority==="high"||parsed?.priority==="urgent"||["renewal","purchase","payment","complaint"].includes(String(parsed?.category||""));
     const priority=needsHuman?"high":(["normal","high","urgent"].includes(parsed?.priority)?parsed.priority:"normal");
-    const category=isGreeting?"other":asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
+    const category=asksUsername?"support":isGreeting?"other":asksRenewal?"renewal":asksCard||asksPayment?"payment":asksPurchase?"purchase":asksPrice?"price":intent.asksDownload||intent.asksFeatures?"support":String(parsed?.category||"support").slice(0,40);
     const summary=String(parsed?.summary||body).slice(0,400);
     await env.DB.prepare("INSERT INTO customer_intents(id,conversation_id,external_id,category,priority,needs_human,summary,created_at) VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(conversation_id,external_id) DO UPDATE SET category=excluded.category,priority=excluded.priority,needs_human=excluded.needs_human,summary=excluded.summary")
       .bind(id(),conversationId,externalId,category,priority,needsHuman?1:0,summary).run();
@@ -1310,7 +1316,12 @@ async function processBusinessTelegramUpdate(env,update,respond) {
         [{text:"🔄 شروع بررسی",callback_data:"req:review:"+savedIntent.id},{text:"📝 یادداشت",callback_data:"req:note:"+savedIntent.id}],
         [{text:"✉️ ارسال پاسخ",callback_data:"req:reply:"+savedIntent.id},{text:"✅ حل شد",callback_data:"req:done:"+savedIntent.id}]
       ]}:null;
-      const alert=await sendOwnerTelegramAlert(env,"🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 مشتری: "+title+(sender.username?" (@"+sender.username+")":"")+"\\n📌 موضوع: "+category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه: "+summary+"\\n📂 وضعیت: جدید\\n\\nاین پیام از گفت‌وگوی تلگرام بیزینس دریافت شده است.",conversationId+":"+externalId,keyboard);
+      const alertText="🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 نام مشتری: "+title+"\\n🔖 نام کاربری تلگرام: "+(sender.username?"@"+sender.username:"ثبت نشده")+
+        "\\n🆔 شناسه تلگرام: "+peerId+"\\n🔗 پروفایل: "+profileUrl+"\\n📅 تاریخ درخواست: "+requestDate+
+        "\\n🧩 نام کاربری فیلترشکن: "+(filterAccount||"در پیام درج نشده")+
+        "\\n📌 موضوع: "+category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه درخواست: "+summary+
+        "\\n📂 وضعیت: جدید\\n\\nاین درخواست از گفت‌وگوی تلگرام بیزینس ثبت شده است.";
+      const alert=await sendOwnerTelegramAlert(env,alertText,conversationId+":"+externalId,keyboard);
       if(!alert.sent) await audit(env,{id:"system",label:"مدیرینو"},"telegram.business.owner_alert_failed",conversationId,{reason:alert.reason||"unknown",keyboard_attached:Boolean(keyboard)});
     }
 
@@ -1326,7 +1337,9 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const firstReplyIntro=hasAssistantIntro?"":"سلام، من دستیار هوش مصنوعی موبایل علی هستم؛ علی فعلاً آنلاین نیست. من به‌صورت هوشمند پاسخ‌گوی پرسش‌های مربوط به خدمات VPN و سارونت هستم.\n\n";
     let reply="";
     let sent=null;
-    if(contactRequest) {
+    if(asksUsername) {
+      reply=usernamePromptAlreadySent?"لطفاً نام کاربری اکانت فیلترشکن را در همین گفتگو ارسال کنید؛ درخواست شما برای بررسی ثبت شده است.":"برای بررسی اکانت، لطفاً نام کاربری فیلترشکن سارونت یا تونلینو را همین‌جا ارسال کنید.";
+    } else if(contactRequest) {
       if(asksWhatsApp) {
         reply="برای ارتباط در واتساپ از این لینک استفاده کنید:\nhttps://wa.me/989300517581";
       } else if(asksTelegramContact) {
@@ -1391,6 +1404,10 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     if(firstReplyIntro&&reply&&!firstGreeting) reply=firstReplyIntro+reply;
     // Suppress an identical automated reply repeated within two minutes (e.g. Telegram retries or repeated prompts).
     if(!sent&&reply) {
+      if(asksUsername&&usernamePromptAlreadySent) {
+        await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.username_prompt_suppressed",conversationId,{message_id:externalId});
+        return finish({ok:true,stored:true,auto_reply:false,username_prompt_already_sent:true});
+      }
       const recentDuplicate=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body=? AND julianday(sent_at)>=julianday('now','-1 day') ORDER BY sent_at DESC LIMIT 1").bind(conversationId,reply).first();
       if(recentDuplicate) {
         await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.duplicate_reply_suppressed",conversationId,{message_id:externalId,reply_length:reply.length});
