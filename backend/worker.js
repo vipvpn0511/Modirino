@@ -1193,7 +1193,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
 
     const body=String(message.text||message.caption||"[پیام غیرمتنی]").slice(0,8000);
     const intent=classifyBusinessMessage(body);
-    const asksUsername=/(نام\\s*کاربری|یوزرنیم|username)/i.test(body) && !/(saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9]*/i.test(body);
+    const asksUsername=/(نام\s*کاربری|یوزرنیم|username)/i.test(body) && !/(saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9]*/i.test(body);
     const awaitingFilterUsername=Boolean(await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body LIKE '%نام کاربری فیلترشکن%' AND julianday(sent_at)>=julianday('now','-1 day') ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first());
     const isFilterUsernameReply=awaitingFilterUsername&&/^[a-zA-Z0-9_.@-]{3,64}$/.test(body.trim());
     const filterAccountMatch=body.match(/(?:saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9_-]*/i);
