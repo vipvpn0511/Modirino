@@ -1197,7 +1197,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     const awaitingFilterUsername=Boolean(await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body LIKE '%نام کاربری فیلترشکن%' AND julianday(sent_at)>=julianday('now','-1 day') ORDER BY sent_at DESC LIMIT 1").bind(conversationId).first());
     const isFilterUsernameReply=awaitingFilterUsername&&/^[a-zA-Z0-9_.@-]{3,64}$/.test(body.trim());
     const filterAccountMatch=body.match(/(?:saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9_-]*/i);
-    const filterAccount=filterAccountMatch?filterAccountMatch[0]:"";
+    const filterAccount=filterAccountMatch?filterAccountMatch[0]:(isFilterUsernameReply?body.trim():"");
     const profileUrl=sender.username?"https://t.me/"+sender.username:"tg://user?id="+peerId;
     const requestDate=new Date(sentAt).toLocaleString("fa-IR",{timeZone:"Asia/Tehran",dateStyle:"short",timeStyle:"short"});
     const media=message.photo?.at(-1)?{type:"photo",file_id:message.photo.at(-1).file_id,file_name:null,mime_type:"image/jpeg",file_size:message.photo.at(-1).file_size||null}:
