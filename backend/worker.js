@@ -1318,11 +1318,30 @@ async function processBusinessTelegramUpdate(env,update,respond) {
         [{text:"🔄 شروع بررسی",callback_data:"req:review:"+savedIntent.id},{text:"📝 یادداشت",callback_data:"req:note:"+savedIntent.id}],
         [{text:"✉️ ارسال پاسخ",callback_data:"req:reply:"+savedIntent.id},{text:"✅ حل شد",callback_data:"req:done:"+savedIntent.id}]
       ]}:null;
-      const alertText="🔔 درخواست جدید مشتری در مدیرینو\\n\\n👤 نام مشتری: "+title+"\\n🔖 نام کاربری تلگرام: "+(sender.username?"@"+sender.username:"ثبت نشده")+
-        "\\n🆔 شناسه تلگرام: "+peerId+"\\n🔗 پروفایل: "+profileUrl+"\\n📅 تاریخ درخواست: "+requestDate+
-        "\\n🧩 نام کاربری فیلترشکن: "+(filterAccount||"در پیام درج نشده")+
-        "\\n📌 موضوع: "+category+"\\n🚦 اولویت: "+priorityLabel+"\\n📝 خلاصه درخواست: "+summary+
-        "\\n📂 وضعیت: جدید\\n\\nاین درخواست از گفت‌وگوی تلگرام بیزینس ثبت شده است.";
+      const categoryLabels={renewal:"تمدید اشتراک",purchase:"خرید اشتراک",support:"پشتیبانی",payment:"پرداخت",complaint:"شکایت",price:"سؤال قیمت",other:"سایر"};
+      const cleanSummary=filterAccount?summary.replace(filterAccount,"").replace(/\\s{2,}/g," ").trim():summary;
+      const alertText=`🔔 درخواست جدید مشتری در مدیرینو
+
+━━━━━━━━━━━━━━
+👤 مشخصات مشتری
+
+نام مشتری: ${title}
+نام کاربری تلگرام: ${sender.username?"@"+sender.username:"ثبت نشده"}
+شناسه تلگرام: ${peerId}
+پروفایل: ${profileUrl}
+تاریخ درخواست: ${requestDate}
+
+━━━━━━━━━━━━━━
+📩 اطلاعات درخواست
+
+نام کاربری فیلترشکن: ${filterAccount||"ارسال نشده"}
+موضوع: ${categoryLabels[category]||category}
+اولویت: ${priorityLabel}
+خلاصه درخواست: ${cleanSummary||"—"}
+
+━━━━━━━━━━━━━━
+📂 وضعیت: جدید
+مبدأ: گفت‌وگوی تلگرام بیزینس`;
       const alert=await sendOwnerTelegramAlert(env,alertText,conversationId+":"+externalId,keyboard);
       if(!alert.sent) await audit(env,{id:"system",label:"مدیرینو"},"telegram.business.owner_alert_failed",conversationId,{reason:alert.reason||"unknown",keyboard_attached:Boolean(keyboard)});
     }
