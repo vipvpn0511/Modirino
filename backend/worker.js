@@ -505,11 +505,20 @@ export default {
             if(isCardNumberRequest(message.text)) {
               supportIntent={category:"payment",priority:"normal",needs_human:false,summary:"درخواست شماره کارت پرداخت",reply:getPaymentCardReply(env)};
             }
+            // Never ask customers for a Telegram username: their chat identity is already available.
+            if(/نام\s*کاربری|یوزرنیم|username/i.test(supportIntent.reply)) {
+              supportIntent.reply="پیام شما دریافت شد. درخواستتان برای بررسی به مدیر ارجاع شده است و نتیجه از همین‌جا اطلاع داده می‌شود.";
+              await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.username_prompt_blocked",conversationId,{source_message_id:externalId});
+            }
             const autoReplySettings=await env.DB.prepare("SELECT auto_reply_enabled FROM ai_settings WHERE id=1").first();
             const cardRequested=isCardNumberRequest(message.text);
             const cardNumber=getPaymentCardNumber(env);
             const safeAutoReply=cardRequested ? Boolean(cardNumber) : await verifyCustomerAutoReply(env,message.text,supportIntent.reply,"telegram");
             if((cardRequested || autoReplySettings?.auto_reply_enabled) && !supportIntent.needs_human && supportIntent.priority==="normal" && safeAutoReply) {
+              const recentDuplicate=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body=? AND julianday(sent_at)>=julianday('now','-1 day') ORDER BY sent_at DESC LIMIT 1").bind(conversationId,supportIntent.reply).first();
+              if(recentDuplicate) {
+                await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.duplicate_reply_suppressed",conversationId,{source_message_id:externalId});
+              } else {
               const telegramMethod=cardRequested?"sendPhoto":"sendMessage";
               const telegramPayload=cardRequested
                 ?{chat_id:peerId,photo:PAYMENT_CARD_IMAGE,caption:"شماره کارت: "+formatPaymentCardNumber(cardNumber)+"\nبه نام: علی خزیمه\nلطفاً واریز کردید اطلاع بدین."}
@@ -527,6 +536,7 @@ export default {
                 await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.auto_reply",conversationId,{source_message_id:externalId,model:"@cf/zai-org/glm-4.7-flash",category:supportIntent.category,priority:supportIntent.priority,needs_human:supportIntent.needs_human,media:cardRequested?"photo":null});
               } else {
                 await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.send_failed",conversationId,{http_status:sent.status,description:sentData.description||""});
+              }
               }
             } else {
               await audit(env,{id:"system",label:"هوش مصنوعی مدیرینو"},"telegram.ai.reply_draft_only",conversationId,{source_message_id:externalId,auto_reply_enabled:Boolean(autoReplySettings?.auto_reply_enabled),priority:supportIntent.priority,needs_human:supportIntent.needs_human,quality_gate_blocked:Boolean((autoReplySettings?.auto_reply_enabled||cardRequested)&&!safeAutoReply)});
@@ -1372,7 +1382,7 @@ async function processBusinessTelegramUpdate(env,update,respond) {
     if(firstReplyIntro&&reply&&!firstGreeting) reply=firstReplyIntro+reply;
     // Suppress an identical automated reply repeated within two minutes (e.g. Telegram retries or repeated prompts).
     if(!sent&&reply) {
-      const recentDuplicate=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body=? AND julianday(sent_at)>=julianday('now','-2 minutes') ORDER BY sent_at DESC LIMIT 1").bind(conversationId,reply).first();
+      const recentDuplicate=await env.DB.prepare("SELECT id FROM messages WHERE conversation_id=? AND direction='out' AND body=? AND julianday(sent_at)>=julianday('now','-1 day') ORDER BY sent_at DESC LIMIT 1").bind(conversationId,reply).first();
       if(recentDuplicate) {
         await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.duplicate_reply_suppressed",conversationId,{message_id:externalId,reply_length:reply.length});
         return finish({ok:true,stored:true,auto_reply:false,duplicate_reply_suppressed:true});
