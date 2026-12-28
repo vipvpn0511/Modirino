@@ -342,6 +342,8 @@ export default {
         }
       }
       const message = update.message || update.edited_message;
+      // Edited messages must never trigger a fresh automated reply; Telegram sends a distinct update for edits.
+      if (update.edited_message) return respond({ok:true,ignored:true,reason:"edited_message_no_auto_reply"});
       if (!message?.chat?.id) return respond({ ok: true, ignored: true });
       // Replies to manager prompts are handled privately, before normal customer-message processing.
       const ownerRow=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
@@ -402,6 +404,7 @@ export default {
         message.voice ? {type:"voice",file_id:message.voice.file_id,file_name:null,mime_type:"audio/ogg",file_size:message.voice.file_size||null} : null;
       const body = message.text || message.caption || (media ? "["+media.type+"]" : "[پیام چندرسانه‌ای]");
       const sender = message.from || {};
+      if (sender.is_bot) return respond({ok:true,ignored:true,reason:"bot_originated_message"});
       const title = [sender.first_name, sender.last_name].filter(Boolean).join(" ") || message.chat.title || "کاربر تلگرام";
       const externalId = String(message.message_id || id());
       try {
@@ -1088,6 +1091,8 @@ async function processBusinessTelegramUpdate(env,update,respond) {
       return respond({ok:true,deleted_business_messages:true});
     }
     const message=update.business_message||update.edited_business_message;
+    // Business message edits are stored separately by Telegram; never treat an edit as a new customer request.
+    if(update.edited_business_message) return respond({ok:true,ignored:true,reason:"edited_business_message_no_auto_reply"});
     if(!message?.chat?.id||!message.business_connection_id) return respond({ok:true,ignored:true});
     await env.DB.prepare("INSERT OR IGNORE INTO webhook_events(id,source,processed) VALUES(?,'telegram-business',0)").bind(updateId).run();
     const claim=await env.DB.prepare("UPDATE webhook_events SET processed=2,processing_at=CURRENT_TIMESTAMP WHERE id=? AND (processed=0 OR (processed=2 AND (processing_at IS NULL OR processing_at<datetime('now','-2 minutes'))))").bind(updateId).run();
