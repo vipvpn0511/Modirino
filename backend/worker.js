@@ -289,10 +289,31 @@ export default {
               const verified=await env.DB.prepare("SELECT status FROM customer_intents WHERE id=?").bind(intentId).first();
               if(verified?.status!==status) throw new Error("customer_intent_status_not_persisted");
               await audit(env,actor,action==="review"?"customer_intent.reviewing":"customer_intent.resolved",intentId,{source:"telegram_bot",verified_status:verified.status});
+              // Update the original admin alert so its visible status matches the database.
+              const oldText=String(callback.message?.text||"");
+              const visibleStatus=action==="review"?"در حال بررسی":"حل‌شده";
+              const updatedText=/📂 وضعیت:/.test(oldText)
+                ? oldText.replace(/📂 وضعیت:[^\\n]*/, "📂 وضعیت: "+visibleStatus)
+                : oldText+"\\n\\n📂 وضعیت: "+visibleStatus;
+              const remainingKeyboard=action==="review"?{inline_keyboard:[
+                [{text:"📝 یادداشت",callback_data:"req:note:"+intentId},{text:"✉️ ارسال پاسخ",callback_data:"req:reply:"+intentId}],
+                [{text:"✅ حل شد",callback_data:"req:done:"+intentId}]
+              ]}:{inline_keyboard:[]};
+              let edited=false,editError="";
+              if(callback.message?.message_id) {
+                const edit=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/editMessageText",{
+                  method:"POST",headers:{"content-type":"application/json"},
+                  body:JSON.stringify({chat_id:callbackChatId,message_id:callback.message.message_id,text:updatedText,disable_web_page_preview:true,reply_markup:remainingKeyboard})
+                });
+                const editData=await edit.json().catch(()=>({}));
+                edited=Boolean(edit.ok&&editData.ok);
+                editError=String(editData.description||"").slice(0,180);
+              }
+              if(!edited) await audit(env,actor,"customer_intent.alert_edit_failed",intentId,{message_id:callback.message?.message_id||null,description:editError||"original_message_unavailable"});
               const sent=await send(action==="review"?"🔄 درخواست به وضعیت «در حال بررسی» تغییر کرد.":"✅ درخواست بسته و به‌عنوان «حل‌شده» ثبت شد.");
               const sentData=await sent.json().catch(()=>({}));
               if(!sent.ok || !sentData.ok) await audit(env,actor,"customer_intent.status_confirmation_failed",intentId,{description:sentData.description||"sendMessage failed"});
-              return respond({ok:true,status:verified.status,confirmation_sent:Boolean(sent.ok&&sentData.ok)});
+              return respond({ok:true,status:verified.status,alert_edited:edited,confirmation_sent:Boolean(sent.ok&&sentData.ok)});
             }
             const prompt=action==="note"?"📝 ثبت یادداشت داخلی":"✉️ ارسال پاسخ به مشتری";
             await send(prompt+"\nبرای درخواست "+intentId+"\nلطفاً روی همین پیام Reply کنید و متن را بفرستید.",{force_reply:true,selective:true});
