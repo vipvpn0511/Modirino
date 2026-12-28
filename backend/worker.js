@@ -265,6 +265,16 @@ export default {
         const callbackName = [callbackUser.first_name,callbackUser.last_name].filter(Boolean).join(" ") || "کاربر تلگرام";
         const conversationId = "bot:" + callbackChatId;
         try {
+          // Acknowledge the Telegram button immediately, before any database or network work.
+          // This stops the client's indefinite loading spinner even if later processing is slow.
+          const callbackAck=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery",{
+            method:"POST",headers:{"content-type":"application/json"},
+            body:JSON.stringify({callback_query_id:callback.id})
+          });
+          const callbackAckData=await callbackAck.json().catch(()=>({}));
+          if(!callbackAck.ok || !callbackAckData.ok) {
+            await audit(env,{id:"telegram:"+String(callbackUser.id||"unknown"),label:callbackName},"telegram.callback_ack_failed","telegram_callback",{description:callbackAckData.description||"answerCallbackQuery failed"});
+          }
           const send = async (text, reply_markup) => fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage", {
             method:"POST", headers:{"content-type":"application/json"},
             body:JSON.stringify({chat_id:callbackChatId,text,reply_markup})
@@ -273,11 +283,9 @@ export default {
             const ownerRow=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
             const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||ownerRow?.owner_user_id||"").trim();
             if(!ownerId || String(callbackUser.id||"")!==ownerId || callbackChatId!==ownerId) {
-              await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({callback_query_id:callback.id,text:"این دکمه فقط برای مدیر اصلی فعال است.",show_alert:true})});
               await audit(env,{id:"telegram:"+String(callbackUser.id||"unknown"),label:callbackName},"customer_intent.button_denied","telegram_callback",{callback_data:callbackData,chat_id:callbackChatId});
               return respond({ok:true,denied:true});
             }
-            await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/answerCallbackQuery",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({callback_query_id:callback.id})});
             const parts=callbackData.split(":"), action=parts[1], intentId=parts.slice(2).join(":");
             if(!["review","note","reply","done"].includes(action) || !intentId || intentId.length>64) return respond({ok:false,error:"invalid_request_action"},400);
             const intent=await env.DB.prepare("SELECT i.*,c.source,c.peer_id,c.business_connection_id,c.title FROM customer_intents i LEFT JOIN conversations c ON c.id=i.conversation_id WHERE i.id=?").bind(intentId).first();
