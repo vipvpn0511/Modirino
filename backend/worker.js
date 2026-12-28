@@ -217,7 +217,8 @@ export default {
     // Admin-only Telegram setup. Bot credentials are read from Worker secrets and never returned.
     if (url.pathname === "/api/admin/telegram/business-status" && request.method === "GET") {
       const actor=await authenticate(request,env);
-      if(!actor || actor.id!=="legacy-owner" && actor.role!=="owner") return respond({ok:false,error:"owner_required"},403);
+      // Any authenticated admin may read connection diagnostics; changing settings remains owner-only.
+      if(!actor) return respond({ok:false,error:"unauthorized"},401);
       const settings=await env.DB.prepare("SELECT enabled,mode FROM business_ai_settings WHERE id=1").first();
       const connection=await env.DB.prepare("SELECT connection_id,is_enabled,can_reply,owner_user_id,updated_at FROM telegram_business_connections ORDER BY updated_at DESC LIMIT 1").first();
       return respond({ok:true,enabled:Boolean(settings?.enabled),mode:settings?.mode||"hybrid",connected:Boolean(connection?.is_enabled),can_reply:Boolean(connection?.can_reply),owner_user_id:connection?.owner_user_id||null,updated_at:connection?.updated_at||null,setup_required:!connection?.is_enabled});
