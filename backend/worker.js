@@ -293,8 +293,8 @@ export default {
               const oldText=String(callback.message?.text||"");
               const visibleStatus=action==="review"?"در حال بررسی":"حل‌شده";
               const updatedText=/📂 وضعیت:/.test(oldText)
-                ? oldText.replace(/📂 وضعیت:[^\\n]*/, "📂 وضعیت: "+visibleStatus)
-                : oldText+"\\n\\n📂 وضعیت: "+visibleStatus;
+                ? oldText.replace(/📂 وضعیت:[^\r\n]*/, "📂 وضعیت: "+visibleStatus)
+                : oldText+"\n\n📂 وضعیت: "+visibleStatus;
               const remainingKeyboard=action==="review"?{inline_keyboard:[
                 [{text:"📝 یادداشت",callback_data:"req:note:"+intentId},{text:"✉️ ارسال پاسخ",callback_data:"req:reply:"+intentId}],
                 [{text:"✅ حل شد",callback_data:"req:done:"+intentId}]
