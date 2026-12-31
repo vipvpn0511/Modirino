@@ -287,6 +287,61 @@ export default {
             method:"POST", headers:{"content-type":"application/json"},
             body:JSON.stringify({chat_id:callbackChatId,text,reply_markup})
           });
+          if (callbackData.startsWith("pay:")) {
+            const ownerRow=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+            const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||ownerRow?.owner_user_id||"").trim();
+            if(!ownerId || String(callbackUser.id||"")!==ownerId || callbackChatId!==ownerId) {
+              await audit(env,{id:"telegram:"+String(callbackUser.id||"unknown"),label:callbackName},"subscription.payment_button_denied","telegram_callback",{callback_data:callbackData});
+              return respond({ok:true,denied:true});
+            }
+            const parts=callbackData.split(":"),action=parts[1],orderId=parts.slice(2).join(":");
+            if(!["approve","reject","explain"].includes(action)||!orderId||orderId.length>100) return respond({ok:false,error:"invalid_payment_action"},400);
+            const order=await env.DB.prepare("SELECT id,peer_id,customer_name,plan_title,amount_toman,status FROM subscription_orders WHERE id=?").bind(orderId).first();
+            if(!order) { await send("سفارش پیدا نشد."); return respond({ok:false,error:"order_not_found"},404); }
+            if(order.status!=="pending_review") { await send("این سفارش قبلاً تعیین‌تکلیف شده است: "+order.status); return respond({ok:true,already_processed:true,status:order.status}); }
+            if(action==="explain") {
+              await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:order.peer_id,text:"برای تکمیل بررسی پرداخت سفارش "+order.id+"، لطفاً توضیحات یا تصویر واضح‌تر رسید را ارسال کنید."})});
+              await env.DB.prepare("UPDATE subscription_orders SET admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind("درخواست توضیح از مشتری ارسال شد",orderId).run();
+              await send("✉️ از مشتری درخواست توضیح شد. سفارش همچنان در انتظار بررسی است.");
+              await audit(env,{id:"telegram:"+ownerId,label:"مدیر تلگرام"},"subscription.payment.explanation_requested",orderId,{});
+              return respond({ok:true,action});
+            }
+            const nextStatus=action==="approve"?"approved":"rejected";
+            const changed=await env.DB.prepare("UPDATE subscription_orders SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending_review'").bind(nextStatus,action==="approve"?"پرداخت توسط مدیر تأیید شد":"رسید توسط مدیر رد شد",orderId).run();
+            if(Number(changed?.meta?.changes||0)!==1) return respond({ok:false,error:"order_status_conflict"},409);
+            if(action==="approve") await qualifyReferralForApprovedOrder(env,order);
+            const customerMessage=action==="approve"
+              ?"✅ پرداخت سفارش "+order.id+" تأیید شد. درخواست شما برای فعال‌سازی اشتراک در حال پیگیری است."
+              :"❗ رسید سفارش "+order.id+" تأیید نشد. لطفاً رسید معتبر و واضح را ارسال کنید یا با پشتیبانی تماس بگیرید.";
+            const customerSend=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:order.peer_id,text:customerMessage})});
+            const customerData=await customerSend.json().catch(()=>({}));
+            await audit(env,{id:"telegram:"+ownerId,label:"مدیر تلگرام"},"subscription.payment."+action,orderId,{customer_notified:Boolean(customerSend.ok&&customerData.ok)});
+            const oldText=String(callback.message?.caption||callback.message?.text||"");
+            const statusLabel=action==="approve"?"تأیید پرداخت شد":"رسید رد شد";
+            const updatedText=oldText+"\n\n📂 وضعیت: "+statusLabel;
+            if(callback.message?.message_id) {
+              const edit=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/editMessageCaption",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:callbackChatId,message_id:callback.message.message_id,caption:updatedText.slice(0,1000),reply_markup:{inline_keyboard:[]}})});
+              const editData=await edit.json().catch(()=>({}));
+              if(!edit.ok||!editData.ok) await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.alert_edit_failed",orderId,{description:editData.description||"edit failed"});
+            }
+            await send(action==="approve"?"✅ پرداخت تأیید شد و نتیجه برای مشتری ارسال شد.":"❌ رسید رد شد و پیام راهنما برای مشتری ارسال شد.");
+            return respond({ok:true,status:nextStatus,customer_notified:Boolean(customerSend.ok&&customerData.ok)});
+          }
+          if (callbackData.startsWith("reward:")) {
+            const ownerRow=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+            const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||ownerRow?.owner_user_id||"").trim();
+            if(!ownerId || String(callbackUser.id||"")!==ownerId || callbackChatId!==ownerId) return respond({ok:true,denied:true});
+            const parts=callbackData.split(":"),action=parts[1],rewardId=parts.slice(2).join(":");
+            if(action!=="grant"||!rewardId) return respond({ok:false,error:"invalid_reward_action"},400);
+            const reward=await env.DB.prepare("SELECT id,referrer_peer_id,milestone,status FROM referral_rewards WHERE id=?").bind(rewardId).first();
+            if(!reward) return respond({ok:false,error:"reward_not_found"},404);
+            if(reward.status!=="pending") { await send("این پاداش قبلاً بررسی شده است."); return respond({ok:true,already_processed:true}); }
+            await env.DB.prepare("UPDATE referral_rewards SET status='granted',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending'").bind(rewardId).run();
+            await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:reward.referrer_peer_id,text:"🎉 تبریک! پاداش یک ماه اشتراک رایگان شما به‌دلیل "+reward.milestone+" معرفی موفق تأیید شد. برای فعال‌سازی با پشتیبانی در ارتباط باشید."})});
+            await audit(env,{id:"telegram:"+ownerId,label:"مدیر تلگرام"},"referral.reward.granted",rewardId,{referrer_peer_id:reward.referrer_peer_id});
+            await send("🎁 پاداش یک‌ماهه برای معرف تأیید شد.");
+            return respond({ok:true,reward_status:"granted"});
+          }
           if (callbackData.startsWith("req:")) {
             const ownerRow=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
             const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||ownerRow?.owner_user_id||"").trim();
@@ -465,6 +520,14 @@ export default {
         const referrer=startPayload.slice(4);
         if(referrer!==peerId) await env.DB.prepare("INSERT OR IGNORE INTO referrals(id,referrer_peer_id,referred_peer_id,status) VALUES(?,?,?,'registered')").bind("ref_"+referrer+"_"+peerId,referrer,peerId).run();
       }
+      if(command==="/report" || command==="/dailyreport") {
+        const owner=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+        const ownerId=String(env.ADMIN_TELEGRAM_CHAT_ID||owner?.owner_user_id||"").trim();
+        if(!ownerId || String(sender.id||"")!==ownerId) return respond({ok:true,denied:true});
+        const report=await buildDailyFinanceReport(env);
+        await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:peerId,text:report})});
+        return respond({ok:true,daily_report:true});
+      }
       if(command==="/invite" || command==="/referrals") {
         await env.DB.prepare("INSERT OR IGNORE INTO referral_links(referrer_peer_id,code) VALUES(?,?)").bind(peerId,"ref_"+peerId).run();
         const me=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getMe");
@@ -509,7 +572,17 @@ export default {
               const copyResponse=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/copyMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:ownerChatId,from_chat_id:peerId,message_id:message.message_id,caption:"🧾 رسید پرداخت مشتری\\nسفارش: "+pendingOrder.id+"\\nمشتری: "+customerLabel.trim()+" ("+peerId+")"})});
               const copyData=await copyResponse.json().catch(()=>({}));
               if(!copyResponse.ok || !copyData.ok) await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.forward_failed",pendingOrder.id,{description:String(copyData.description||"copyMessage failed").slice(0,180)});
-              else await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.forwarded",pendingOrder.id,{owner_chat_id:ownerChatId,owner_message_id:copyData.result?.message_id||null});
+              else {
+                await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.forwarded",pendingOrder.id,{owner_chat_id:ownerChatId,owner_message_id:copyData.result?.message_id||null});
+                const buttons={inline_keyboard:[
+                  [{text:"✅ تأیید پرداخت",callback_data:"pay:approve:"+pendingOrder.id}],
+                  [{text:"❌ رد رسید",callback_data:"pay:reject:"+pendingOrder.id}],
+                  [{text:"✉️ درخواست توضیح",callback_data:"pay:explain:"+pendingOrder.id}]
+                ]};
+                const mark=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:ownerChatId,text:"مدیریت رسید سفارش "+pendingOrder.id+"\nمشتری: "+customerLabel.trim()+"\nنوع سفارش: "+(pendingOrder.order_type==="renewal"?"تمدید":"خرید")+"\nپلن: "+pendingOrder.plan_title,reply_markup:buttons})});
+                const markData=await mark.json().catch(()=>({}));
+                if(!mark.ok||!markData.ok) await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.buttons_failed",pendingOrder.id,{description:markData.description||"sendMessage failed"});
+              }
             } else {
               await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.forward_failed",pendingOrder.id,{reason:"owner_chat_not_configured"});
             }
@@ -921,6 +994,12 @@ export default {
       return respond({ok:true,customer_notified:Boolean(sentMessage),request:await env.DB.prepare("SELECT * FROM customer_intents WHERE id=?").bind(requestId).first()});
     }
 
+    if (url.pathname === "/api/reports/daily" && request.method === "GET") {
+      const actor=await authenticate(request,env);
+      if(!actor || actor.role==="viewer") return respond({ok:false,error:"unauthorized"},403);
+      const report=await buildDailyFinanceReport(env);
+      return respond({ok:true,report});
+    }
     if (url.pathname === "/api/orders" && request.method === "GET") {
       if (!await authorized(request,env)) return respond({ok:false,error:"unauthorized"},401);
       const status=(url.searchParams.get("status")||"").trim();
@@ -942,24 +1021,7 @@ export default {
       const order=await env.DB.prepare("SELECT id,peer_id,customer_name,plan_title,amount_toman FROM subscription_orders WHERE id=?").bind(orderId).first();
       if(!order) return respond({ok:false,error:"order_not_found"},404);
       await env.DB.prepare("UPDATE subscription_orders SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,String(data?.admin_note||"").slice(0,500),orderId).run();
-      if(status==="approved") {
-        const referral=await env.DB.prepare("SELECT id,referrer_peer_id FROM referrals WHERE referred_peer_id=? AND status='registered'").bind(String(order.peer_id)).first();
-        if(referral) {
-          await env.DB.prepare("UPDATE referrals SET status='qualified',order_id=?,qualified_at=CURRENT_TIMESTAMP WHERE id=? AND status='registered'").bind(orderId,referral.id).run();
-          const countRow=await env.DB.prepare("SELECT COUNT(*) AS n FROM referrals WHERE referrer_peer_id=? AND status='qualified'").bind(referral.referrer_peer_id).first();
-          const qualified=Number(countRow?.n||0), milestone=Math.floor(qualified/5)*5;
-          if(milestone>=5) {
-            const rewardId="refreward_"+referral.referrer_peer_id+"_"+milestone;
-            const inserted=await env.DB.prepare("INSERT OR IGNORE INTO referral_rewards(id,referrer_peer_id,milestone,status) VALUES(?,?,?,'pending')").bind(rewardId,referral.referrer_peer_id,milestone).run();
-            if(Number(inserted?.meta?.changes||0)>0) {
-              const owner=String(env.ADMIN_TELEGRAM_CHAT_ID||"").trim();
-              if(owner) await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:owner,text:"🎁 درخواست پاداش معرفی مشتری\n\n👤 معرف: "+referral.referrer_peer_id+"\n👥 معرفی‌های موفق: "+qualified+" نفر\n🏆 پاداش: یک ماه اشتراک رایگان\n🆔 کد پاداش: "+rewardId})}).catch(()=>{});
-              await audit(env,actor,"referral.reward.pending",rewardId,{referrer_peer_id:referral.referrer_peer_id,milestone,qualified});
-            }
-          }
-        }
-      }
-      await audit(env,actor,"subscription.order.status",orderId,{status});
+      if(status==="approved") await qualifyReferralForApprovedOrder(env,order);\n      await audit(env,actor,"subscription.order.status",orderId,{status});
       if(status==="approved" || status==="rejected") {
         const message=status==="approved"
           ?"✅ پرداخت سفارش "+orderId+" تأیید شد. درخواست شما برای فعال‌سازی در حال پیگیری است."
@@ -2169,6 +2231,29 @@ async function sendOwnerTelegramAlert(env,text,dedupeKey="",replyMarkup=null) {
     await audit(env,{id:"system",label:"مدیرینو"},"telegram.admin_notification.failed","owner",{error:String(error?.message||error).slice(0,180),dedupe_key:dedupeKey});
     return {sent:false,reason:"network_error"};
   }
+}
+
+async function qualifyReferralForApprovedOrder(env,order) {
+  const referral=await env.DB.prepare("SELECT id,referrer_peer_id FROM referrals WHERE referred_peer_id=? AND status='registered'").bind(String(order.peer_id)).first();
+  if(!referral) return {qualified:false};
+  const changed=await env.DB.prepare("UPDATE referrals SET status='qualified',order_id=?,qualified_at=CURRENT_TIMESTAMP WHERE id=? AND status='registered'").bind(order.id,referral.id).run();
+  if(Number(changed?.meta?.changes||0)!==1) return {qualified:false};
+  const countRow=await env.DB.prepare("SELECT COUNT(*) AS n FROM referrals WHERE referrer_peer_id=? AND status='qualified'").bind(referral.referrer_peer_id).first();
+  const qualified=Number(countRow?.n||0),milestone=Math.floor(qualified/5)*5;
+  if(milestone>=5) {
+    const rewardId="refreward_"+referral.referrer_peer_id+"_"+milestone;
+    const inserted=await env.DB.prepare("INSERT OR IGNORE INTO referral_rewards(id,referrer_peer_id,milestone,status) VALUES(?,?,?,'pending')").bind(rewardId,referral.referrer_peer_id,milestone).run();
+    if(Number(inserted?.meta?.changes||0)>0) await sendOwnerTelegramAlert(env,"🎁 درخواست پاداش معرفی مشتری\n\n👤 معرف: "+referral.referrer_peer_id+"\n👥 معرفی‌های موفق: "+qualified+" نفر\n🏆 پاداش: یک ماه اشتراک رایگان\n🆔 کد پاداش: "+rewardId,"referral-reward:"+rewardId,{inline_keyboard:[[{text:"🎁 تأیید و اعطای یک ماه رایگان",callback_data:"reward:grant:"+rewardId}]]});
+  }
+  return {qualified:true,count:qualified,milestone};
+}
+
+async function buildDailyFinanceReport(env) {
+  const totals=await env.DB.prepare("SELECT COUNT(*) AS orders, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved_count, SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END) AS rejected_count, SUM(CASE WHEN status='pending_review' THEN 1 ELSE 0 END) AS pending_count, SUM(CASE WHEN status='approved' THEN amount_toman ELSE 0 END) AS approved_amount FROM subscription_orders WHERE date(created_at)=date('now','localtime')").first();
+  const referrals=await env.DB.prepare("SELECT COUNT(*) AS qualified FROM referrals WHERE status='qualified' AND date(qualified_at)=date('now','localtime')").first();
+  const rewards=await env.DB.prepare("SELECT COUNT(*) AS pending FROM referral_rewards WHERE status='pending'").first();
+  const fmt=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0));
+  return ["📊 گزارش مالی روزانه مدیرینو","📅 تاریخ: "+new Date().toLocaleDateString("fa-IR",{timeZone:"Asia/Tehran"}),"","🧾 سفارش‌های امروز: "+fmt(totals?.orders),"✅ پرداخت تأییدشده: "+fmt(totals?.approved_count),"❌ رسید ردشده: "+fmt(totals?.rejected_count),"⏳ در انتظار بررسی: "+fmt(totals?.pending_count),"💰 مجموع پرداخت تأییدشده: "+fmt(totals?.approved_amount)+" تومان","","🎁 معرفی موفق امروز: "+fmt(referrals?.qualified),"🏆 پاداش‌های در انتظار اعطا: "+fmt(rewards?.pending),"","توجه: مبلغ فقط از سفارش‌های تأییدشده محاسبه شده است."].join("\n");
 }
 
 async function sendOwnerTelegramReceipt(env,media,caption,dedupeKey="") {
