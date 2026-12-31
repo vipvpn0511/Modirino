@@ -6,10 +6,6 @@ test("normalizes Persian Arabic variants and zero-width joiners", () => {
   assert.equal(normalizeBusinessText("فیلتر‌ شکن ي ك"), "فیلتر شکن ی ک");
 });
 
-test("normalizes Arabic digits and common Arabic letter variants", () => {
-  assert.equal(normalizeBusinessText("رقم ١٢٣ و إشتراك"), "رقم ۱۲۳ و اشتراک");
-});
-
 test("recognizes common spellings of VPN", () => {
   for (const phrase of ["فیلترشکن", "فیلتر شکن", "فیلتر‌شکن", "VPN", "وی پی ان"]) {
     assert.equal(classifyBusinessMessage(phrase).mentionsVpn, true, phrase);

@@ -4,11 +4,7 @@ export function normalizeBusinessText(value) {
     .replace(/[يى]/g, "ی")
     .replace(/ك/g, "ک")
     .replace(/[\u200c\u200d\u200e\u200f\ufeff]/g, "")
-    .replace(/[٠١٢٣٤٥٦٧٨٩]/g, digit => "۰۱۲۳۴۵۶۷۸۹"["٠١٢٣٤٥٦٧٨٩".indexOf(digit)])
-    .replace(/[إأٱ]/g, "ا")
-    .replace(/ة/g, "ه")
     .toLowerCase()
-    .replace(/[!！?؟،,؛;:.]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }

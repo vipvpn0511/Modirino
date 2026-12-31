@@ -1441,37 +1441,11 @@ async function processBusinessTelegramUpdate(env,update,respond) {
           "برای هر پیام ابتدا نیت اصلی را تشخیص بده. دانلود=لینک مستقیم؛ قیمت=تعرفه قطعی؛ تمدید/خرید/پرداخت=ارجاع به مدیر؛ رسید=فقط دریافت و بررسی بعدی؛ مشکل فنی پیچیده/شکایت/بازپرداخت=ارجاع انسانی؛ گفت‌وگوی عادی=پاسخ دوستانه بدون تبلیغ خدمات. اگر درخواست روشن است سؤال اضافه نپرس.",
           customerContext
         ].join(" ");
-        const modelMessages=[{role:"system",content:prompt},...history,{role:"user",content:body}];
-        const readModelText=result=>{
-          const raw=result?.choices?.[0]?.message?.content;
-          return (Array.isArray(raw)?raw.map(p=>typeof p==="string"?p:String(p?.text||"")).join(""):String(raw||result?.response||result?.output_text||"")).trim();
-        };
-        // Two-pass generation: retry malformed/empty JSON once with a stricter compact instruction.
-        let generated="";
-        let modelError=null;
-        for(let attempt=0;attempt<2;attempt++){
-          try{
-            const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{
-              messages:attempt===0?modelMessages:[
-                {role:"system",content:"فقط یک شیء JSON معتبر و کامل با کلیدهای vpn_related (boolean)، priority (normal|high|urgent)، needs_human (boolean)، category (price|purchase|renewal|connection|support|complaint|payment|other)، summary (string)، reply (string) برگردان. هیچ متن یا markdown بیرون JSON ننویس. اطلاعات مالی یا تأیید پرداخت را حدس نزن."},
-                ...history.slice(-8),
-                {role:"user",content:body}
-              ],
-              max_completion_tokens:attempt===0?900:500,
-              temperature:attempt===0?0.35:0.1,
-              chat_template_kwargs:{enable_thinking:false}
-            });
-            generated=readModelText(result);
-            parsed=parseBusinessAiJson(generated);
-            if(parsed&&typeof parsed==="object"&&typeof parsed.reply==="string"&&parsed.reply.trim()) break;
-            parsed=null;
-            modelError="invalid_or_empty_json";
-          }catch(error){modelError=String(error?.message||error).slice(0,180);}
-        }
-        if(!parsed) {
-          modelFailed=true;
-          await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.ai_retry_exhausted",conversationId,{reason:modelError||"invalid_model_output",output_chars:generated.length});
-        }
+        const result=await env.AI.run("@cf/zai-org/glm-4.7-flash",{messages:[{role:"system",content:prompt},...history,{role:"user",content:body}],max_completion_tokens:900,temperature:0.5,chat_template_kwargs:{enable_thinking:false}});
+        const raw=result?.choices?.[0]?.message?.content;
+        const generated=Array.isArray(raw)?raw.map(p=>typeof p==="string"?p:String(p?.text||"")).join(""):String(raw||result?.response||"");
+        parsed=parseBusinessAiJson(generated);
+        if(!parsed) modelFailed=true;
       } catch(error) {
         modelFailed=true;
         await audit(env,{id:"system",label:"منشی هوشمند"},"telegram.business.ai_failed",conversationId,{error:String(error?.message||error).slice(0,180)});
@@ -1856,7 +1830,8 @@ async function sendPushToAll(env,payload) {
 const PAYMENT_CARD_IMAGE = "https://wsrv.nl/?url=https%3A%2F%2Fvipvpn0511.github.io%2FModirino%2Fassets%2Fpasargad-payment-card.svg&output=jpg&w=1200&q=90";
 function getPaymentCardNumber(env) {
   const configured=String(env?.PAYMENT_CARD_NUMBER||"").replace(/\D/g,"");
-  return /^\d{16}$/.test(configured) ? configured : "";
+  const value=/^\d{16}$/.test(configured) ? configured : "5022291551135526";
+  return /^\d{16}$/.test(value) ? value : "";
 }
 function formatPaymentCardNumber(value) {
   const digits=String(value||"").replace(/\D/g,"");
