@@ -11,7 +11,11 @@ const WEBHOOK_URL = "https://modirino-api.aliboysad2021.workers.dev/api/telegram
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(processDueOwnerTasks(env));
+    ctx.waitUntil((async()=>{
+      await ensureSchema(env);
+      await processDueOwnerTasks(env);
+      await sendScheduledDailyFinanceReport(env);
+    })());
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -2168,6 +2172,7 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_referrals_referrer_status ON referrals(referrer_peer_id,status)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS referral_rewards(id TEXT PRIMARY KEY,referrer_peer_id TEXT NOT NULL,milestone INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(referrer_peer_id,milestone))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS referral_links(referrer_peer_id TEXT PRIMARY KEY,code TEXT NOT NULL UNIQUE,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS daily_finance_reports(report_date TEXT PRIMARY KEY,sent_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_intents(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',needs_human INTEGER NOT NULL DEFAULT 0,summary TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     for (const column of [
       "ALTER TABLE customer_intents ADD COLUMN status TEXT NOT NULL DEFAULT 'new'",
@@ -2246,6 +2251,20 @@ async function qualifyReferralForApprovedOrder(env,order) {
     if(Number(inserted?.meta?.changes||0)>0) await sendOwnerTelegramAlert(env,"🎁 درخواست پاداش معرفی مشتری\n\n👤 معرف: "+referral.referrer_peer_id+"\n👥 معرفی‌های موفق: "+qualified+" نفر\n🏆 پاداش: یک ماه اشتراک رایگان\n🆔 کد پاداش: "+rewardId,"referral-reward:"+rewardId,{inline_keyboard:[[{text:"🎁 تأیید و اعطای یک ماه رایگان",callback_data:"reward:grant:"+rewardId}]]});
   }
   return {qualified:true,count:qualified,milestone};
+}
+
+async function sendScheduledDailyFinanceReport(env) {
+  if(!env.DB||!env.BOT_TOKEN) return {sent:false,reason:"not_configured"};
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+  const get=type=>parts.find(x=>x.type===type)?.value||"";
+  const reportDate=get("year")+"-"+get("month")+"-"+get("day");
+  if(get("hour")!=="23"||get("minute")!=="59") return {sent:false,reason:"not_report_time"};
+  const claimed=await env.DB.prepare("INSERT OR IGNORE INTO daily_finance_reports(report_date) VALUES(?)").bind(reportDate).run();
+  if(Number(claimed?.meta?.changes||0)!==1) return {sent:false,reason:"already_sent"};
+  const report=await buildDailyFinanceReport(env);
+  const sent=await sendOwnerTelegramAlert(env,report,"daily-finance:"+reportDate);
+  if(!sent.sent) await env.DB.prepare("DELETE FROM daily_finance_reports WHERE report_date=?").bind(reportDate).run();
+  return sent;
 }
 
 async function buildDailyFinanceReport(env) {
