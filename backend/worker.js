@@ -463,8 +463,8 @@ export default {
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
         const fullCommand=String(message.text||"").trim();
-        const command=fullCommand.split(/\\s+/)[0].toLowerCase();
-        const startPayload=fullCommand.split(/\\s+/)[1]||"";
+        const command=fullCommand.split(/\s+/)[0].toLowerCase();
+        const startPayload=fullCommand.split(/\s+/)[1]||"";
         if(command==="/start" && /^ref_[0-9]{3,30}$/.test(startPayload)) { const referrer=startPayload.slice(4); if(referrer!==peerId) await env.DB.prepare("INSERT OR IGNORE INTO referrals(id,referrer_peer_id,referred_peer_id,status) VALUES(?,?,?,'registered')").bind("ref_"+referrer+"_"+peerId,referrer,peerId).run(); }
         if(command==="/invite" || command==="/referrals") {
           await env.DB.prepare("INSERT OR IGNORE INTO referral_links(referrer_peer_id,code) VALUES(?,?)").bind(peerId,"ref_"+peerId).run();
@@ -909,7 +909,7 @@ export default {
             const inserted=await env.DB.prepare("INSERT OR IGNORE INTO referral_rewards(id,referrer_peer_id,milestone,status) VALUES(?,?,?,'pending')").bind(rewardId,referral.referrer_peer_id,milestone).run();
             if(Number(inserted?.meta?.changes||0)>0) {
               const owner=String(env.ADMIN_TELEGRAM_CHAT_ID||"").trim();
-              if(owner) await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:owner,text:"🎁 درخواست پاداش معرفی مشتری\\n\\n👤 معرف: "+referral.referrer_peer_id+"\\n👥 معرفی‌های موفق: "+qualified+" نفر\\n🏆 پاداش: یک ماه اشتراک رایگان\\n🆔 کد پاداش: "+rewardId})}).catch(()=>{});
+              if(owner) await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:owner,text:"🎁 درخواست پاداش معرفی مشتری\n\n👤 معرف: "+referral.referrer_peer_id+"\n👥 معرفی‌های موفق: "+qualified+" نفر\n🏆 پاداش: یک ماه اشتراک رایگان\n🆔 کد پاداش: "+rewardId})}).catch(()=>{});
               await audit(env,actor,"referral.reward.pending",rewardId,{referrer_peer_id:referral.referrer_peer_id,milestone,qualified});
             }
           }
