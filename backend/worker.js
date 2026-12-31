@@ -433,10 +433,10 @@ export default {
             const me=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getMe");
             const meData=await me.json().catch(()=>({}));
             const botUsername=String(meData?.result?.username||"");
-            const stats=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END) AS qualified FROM referrals WHERE referrer_peer_id=?").bind(inviter).first();
-            const qualified=Number(stats?.qualified||0), remaining=5-(qualified%5||0);
+            const stats=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END) AS qualified,SUM(CASE WHEN status='registered' THEN 1 ELSE 0 END) AS pending FROM referrals WHERE referrer_peer_id=?").bind(inviter).first();
+            const qualified=Number(stats?.qualified||0), pending=Number(stats?.pending||0), remaining=5-(qualified%5);
             const inviteUrl="https://t.me/"+botUsername+"?start=ref_"+inviter;
-            const inviteText="🎁 باشگاه معرفی مشتری مدیرینو\n\nلینک اختصاصی دعوت شما:\n"+inviteUrl+"\n\n👥 معرفی‌های ثبت‌شده: "+Number(stats?.total||0)+" نفر\n✅ معرفی‌های موفق: "+qualified+" نفر\n🎯 تا پاداش بعدی: "+(qualified>0&&qualified%5===0?0:remaining)+" نفر\n\n🏆 با هر ۵ مشتری جدید که از لینک شما وارد شوند و خریدشان تأیید شود، یک ماه اشتراک رایگان می‌گیرید. پاداش پس از بررسی مدیر فعال می‌شود.";
+            const inviteText="🎁 باشگاه معرفی مشتری مدیرینو\n\nلینک اختصاصی دعوت شما:\n"+inviteUrl+"\n\n👥 کل معرفی‌ها: "+Number(stats?.total||0)+" نفر\n⏳ در انتظار خرید و تأیید: "+pending+" نفر\n✅ معرفی‌های موفق: "+qualified+" نفر\n🎯 تا پاداش بعدی: "+remaining+" نفر\n\n🏆 به ازای هر ۵ مشتری معرفی‌شده که پرداختشان توسط مدیر تأیید شود، یک ماه اشتراک رایگان دریافت می‌کنید. پاداش پس از بررسی مدیر فعال می‌شود.";
             await send(inviteText,{inline_keyboard:[[{text:"🔗 باز کردن لینک دعوت",url:inviteUrl},{text:"📋 کپی لینک",copy_text:{text:inviteUrl}}],[{text:"🔙 بازگشت به منوی اصلی",callback_data:"main_menu"}]]});
             return respond({ok:true,invite_menu:true});
           }
@@ -518,7 +518,7 @@ export default {
       const sender = message.from || {};
       const fullCommand=String(message.text||"").trim();
       const command=(fullCommand.split(/\s+/)[0]||"").toLowerCase();
-      const startPayload=fullCommand.split(/\\s+/)[1]||"";
+      const startPayload=fullCommand.split(/\s+/)[1]||"";
       if (sender.is_bot) return respond({ok:true,ignored:true,reason:"bot_originated_message"});
       if(command==="/start" && /^ref_[0-9]{3,30}$/.test(startPayload)) {
         const referrer=startPayload.slice(4);
@@ -537,10 +537,10 @@ export default {
         const me=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getMe");
         const meData=await me.json().catch(()=>({}));
         const botUsername=String(meData?.result?.username||"");
-        const stats=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END) AS qualified FROM referrals WHERE referrer_peer_id=?").bind(peerId).first();
-        const qualified=Number(stats?.qualified||0), remaining=5-(qualified%5||0);
+        const stats=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END) AS qualified,SUM(CASE WHEN status='registered' THEN 1 ELSE 0 END) AS pending FROM referrals WHERE referrer_peer_id=?").bind(peerId).first();
+        const qualified=Number(stats?.qualified||0), pending=Number(stats?.pending||0), remaining=5-(qualified%5);
         const inviteUrl="https://t.me/"+botUsername+"?start=ref_"+peerId;
-        const inviteText=botUsername ? "🎁 باشگاه معرفی مشتری مدیرینو\n\nلینک اختصاصی دعوت شما:\n"+inviteUrl+"\n\n👥 معرفی‌های ثبت‌شده: "+Number(stats?.total||0)+" نفر\n✅ معرفی‌های موفق: "+qualified+" نفر\n🎯 تا پاداش بعدی: "+(qualified>0&&qualified%5===0?0:remaining)+" نفر\n\n🏆 با هر ۵ مشتری جدید که از لینک شما وارد شوند و خریدشان تأیید شود، یک ماه اشتراک رایگان می‌گیرید. پاداش پس از بررسی مدیر فعال می‌شود." : "فعلاً ساخت لینک دعوت ممکن نیست؛ کمی بعد دوباره تلاش کنید.";
+        const inviteText=botUsername ? "🎁 باشگاه معرفی مشتری مدیرینو\n\nلینک اختصاصی دعوت شما:\n"+inviteUrl+"\n\n👥 کل معرفی‌ها: "+Number(stats?.total||0)+" نفر\n⏳ در انتظار خرید و تأیید: "+pending+" نفر\n✅ معرفی‌های موفق: "+qualified+" نفر\n🎯 تا پاداش بعدی: "+remaining+" نفر\n\n🏆 به ازای هر ۵ مشتری معرفی‌شده که پرداختشان توسط مدیر تأیید شود، یک ماه اشتراک رایگان دریافت می‌کنید. پاداش پس از بررسی مدیر فعال می‌شود." : "فعلاً ساخت لینک دعوت ممکن نیست؛ کمی بعد دوباره تلاش کنید.";
         await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:peerId,text:inviteText,disable_web_page_preview:true,...(botUsername?{reply_markup:{inline_keyboard:[[{text:"🔗 باز کردن لینک دعوت",url:inviteUrl},{text:"📋 کپی لینک",copy_text:{text:inviteUrl}}],[{text:"🔙 بازگشت به منوی اصلی",callback_data:"main_menu"}]]}}:{})})});
         return respond({ok:true,referral_menu:true});
       }
