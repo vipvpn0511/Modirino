@@ -362,6 +362,7 @@ export default {
             const paymentInstructions = "💳 اطلاعات پرداخت\n🏦 بانک: پاسارگاد\n💳 شماره کارت: "+formatPaymentCardNumber(cardNumber)+"\n👤 به نام: علی خزیمه\n\n📸 پس از واریز، تصویر رسید پرداخت را همین‌جا ارسال کنید تا سفارش شما بررسی و فعال‌سازی شود.";
             const invoiceText = "━━━━━━━━━━━━━━━━━━\n       🧾 فاکتور سفارش مدیرینو\n━━━━━━━━━━━━━━━━━━\n\n✅ درخواست شما با موفقیت ثبت شد.\n\n🔹 نوع سفارش: "+typeLabel+"\n🔹 مدت اشتراک: "+plan.title+"\n🔹 مبلغ قابل پرداخت: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\n"+paymentInstructions+"\n\n📌 وضعیت سفارش: در انتظار پرداخت و بررسی مدیر\n🆔 کد پیگیری: "+orderId+"\n👤 پشتیبانی: @Ali_kh_26\n━━━━━━━━━━━━━━━━━━\nاز اعتماد شما سپاسگزاریم 🌹";
             await send(invoiceText,{inline_keyboard:[
+              [{text:"📋 کپی شماره کارت",copy_text:{text:String(cardNumber).replace(/\\D/g,"")}}],
               [{text:"💬 پشتیبانی",url:"https://t.me/Ali_kh_26"}],
               [{text:"🔄 بازگشت به منوی اصلی",callback_data:"main_menu"}]
             ]});
@@ -500,6 +501,18 @@ export default {
             if(receiptMessage) await env.DB.prepare("UPDATE subscription_orders SET receipt_message_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(receiptMessage.id,pendingOrder.id).run();
             const receiptReply="✅ رسید شما دریافت شد و به سفارش‌تان پیوست شد.\n\n🔎 وضعیت سفارش: «در حال بررسی»\n\nپس از بررسی پرداخت، نتیجه از طریق همین ربات به شما اطلاع داده می‌شود.";
             await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:peerId,text:receiptReply})});
+            const owner=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+            const ownerChatId=String(env.ADMIN_TELEGRAM_CHAT_ID||owner?.owner_user_id||"").trim();
+            if(ownerChatId) {
+              const customerLabel=(sender.first_name||"مشتری")+" "+(sender.last_name||"");
+              await sendOwnerTelegramAlert(env,"🧾 رسید پرداخت جدید دریافت شد\\n\\n👤 مشتری: "+customerLabel.trim()+"\\n🆔 شناسه تلگرام: "+peerId+"\\n👤 نام کاربری: "+(sender.username?"@"+sender.username:"ثبت نشده")+"\\n📦 سفارش: "+pendingOrder.id+"\\n📎 نوع فایل: "+media.type+"\\n\\nتصویر/فایل رسید در پیام بعدی ارسال می‌شود.","receipt:"+pendingOrder.id+":"+externalId);
+              const copyResponse=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/copyMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:ownerChatId,from_chat_id:peerId,message_id:message.message_id,caption:"🧾 رسید پرداخت مشتری\\nسفارش: "+pendingOrder.id+"\\nمشتری: "+customerLabel.trim()+" ("+peerId+")"})});
+              const copyData=await copyResponse.json().catch(()=>({}));
+              if(!copyResponse.ok || !copyData.ok) await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.forward_failed",pendingOrder.id,{description:String(copyData.description||"copyMessage failed").slice(0,180)});
+              else await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.forwarded",pendingOrder.id,{owner_chat_id:ownerChatId,owner_message_id:copyData.result?.message_id||null});
+            } else {
+              await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.forward_failed",pendingOrder.id,{reason:"owner_chat_not_configured"});
+            }
             await audit(env,{id:"telegram:"+peerId,label:title},"subscription.receipt.received",pendingOrder.id,{media:media.type});
           }
         }
