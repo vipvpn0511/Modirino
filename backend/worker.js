@@ -360,9 +360,11 @@ export default {
             const typeLabel = selected[1] === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
             await sendOwnerTelegramAlert(env,"🔔 درخواست جدید "+typeLabel+"\n\n👤 مشتری: "+callbackName+"\n🆔 شناسه تلگرام: "+callbackChatId+"\nنام کاربری: "+(callbackUser.username?"@"+callbackUser.username:"ثبت نشده")+"\n📦 پلن: "+plan.title+"\n💰 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n🧾 کد سفارش: "+orderId+"\n📂 وضعیت: در انتظار بررسی", "subscription-order:"+orderId);
             const paymentInstructions = cardNumber
-              ? "شماره کارت جهت واریز:\\n"+formatPaymentCardNumber(cardNumber)+"\\n👤 به نام: علی خزیمه\\n\\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید."
-              : "اطلاعات کارت در حال حاضر در دسترس نیست. درخواست شما ثبت شد و مدیر اطلاعات پرداخت را برایتان ارسال می‌کند.";
-            await send("✅ درخواست شما ثبت شد.\\n\\n📦 نوع درخواست: "+typeLabel+"\\n🗓 پلن: "+plan.title+"\\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\\n\\n"+paymentInstructions+"\\n\\n📝 توضیحات: ممکن است تمدید اشتراک با چند دقیقه تأخیر انجام شود.\\n\\n🕓 وضعیت سفارش: «در صف بررسی»\\nکد پیگیری: "+orderId,{inline_keyboard:[
+              ? "💳 اطلاعات پرداخت\\nشماره کارت: "+formatPaymentCardNumber(cardNumber)+"\\nبه نام: علی خزیمه\\n\\nپس از واریز، تصویر رسید را در همین گفت‌وگو ارسال کنید."
+              : "💳 اطلاعات پرداخت\\nشماره کارت هنوز از طرف مدیر ثبت نشده است. برای دریافت اطلاعات پرداخت، از دکمه پشتیبانی استفاده کنید.";
+            const invoiceText = "━━━━━━━━━━━━━━━━━━\\n       🧾 فاکتور سفارش مدیرینو\\n━━━━━━━━━━━━━━━━━━\\n\\n✅ درخواست شما با موفقیت ثبت شد.\\n\\n🔹 نوع سفارش: "+typeLabel+"\\n🔹 مدت اشتراک: "+plan.title+"\\n🔹 مبلغ قابل پرداخت: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\\n\\n"+paymentInstructions+"\\n\\n📌 وضعیت سفارش: در انتظار بررسی مدیر\\n🆔 کد پیگیری: "+orderId+"\\n👤 شناسه پشتیبانی: @Ali_kh_26\\n━━━━━━━━━━━━━━━━━━\\nاز اعتماد شما سپاسگزاریم 🌹";
+            await send(invoiceText,{inline_keyboard:[
+              [{text:"💬 پشتیبانی و دریافت اطلاعات پرداخت",url:"https://t.me/Ali_kh_26"}],
               [{text:"🔄 بازگشت به منوی اصلی",callback_data:"main_menu"}]
             ]});
             return respond({ok:true,order_created:true,order_id:orderId});
