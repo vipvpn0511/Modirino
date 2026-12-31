@@ -6,6 +6,7 @@ const json = (data, status = 200, env = {}, requestOrigin = "") => new Response(
 });
 const id = () => crypto.randomUUID();
 const WEBHOOK_URL = "https://modirino-api.aliboysad2021.workers.dev/api/telegram/webhook";
+// Restored pre-AI-engine backup baseline (2027-01-01).
 // Keyword radar: normalize incoming text, match configurable rules, and emit deduplicated priority alerts.
 // Login startup regression fix: keep API authentication on the configured ADMIN_API_KEY.
 
