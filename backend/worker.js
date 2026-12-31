@@ -361,8 +361,17 @@ export default {
             return respond({ok:true,order_created:true,order_id:orderId});
           }
           if (callbackData === "invite") {
-            await send("برای دریافت لینک اختصاصی دعوت و مشاهده آمار معرفی‌ها، دستور /invite را ارسال کنید.");
-            return respond({ok:true,invite_hint:true});
+            const inviter=String(callbackChatId||"");
+            await env.DB.prepare("INSERT OR IGNORE INTO referral_links(referrer_peer_id,code) VALUES(?,?)").bind(inviter,"ref_"+inviter).run();
+            const me=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getMe");
+            const meData=await me.json().catch(()=>({}));
+            const botUsername=String(meData?.result?.username||"");
+            const stats=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END) AS qualified FROM referrals WHERE referrer_peer_id=?").bind(inviter).first();
+            const qualified=Number(stats?.qualified||0), remaining=5-(qualified%5||0);
+            const inviteUrl="https://t.me/"+botUsername+"?start=ref_"+inviter;
+            const inviteText="🎁 باشگاه معرفی مشتری مدیرینو\n\nلینک اختصاصی دعوت شما:\n"+inviteUrl+"\n\n👥 معرفی‌های ثبت‌شده: "+Number(stats?.total||0)+" نفر\n✅ معرفی‌های موفق: "+qualified+" نفر\n🎯 تا پاداش بعدی: "+(qualified>0&&qualified%5===0?0:remaining)+" نفر\n\n🏆 با هر ۵ مشتری جدید که از لینک شما وارد شوند و خریدشان تأیید شود، یک ماه اشتراک رایگان می‌گیرید. پاداش پس از بررسی مدیر فعال می‌شود.";
+            await send(inviteText,{inline_keyboard:[[{text:"🔗 باز کردن لینک دعوت",url:inviteUrl},{text:"📋 کپی لینک",copy_text:{text:inviteUrl}}],[{text:"🔙 بازگشت به منوی اصلی",callback_data:"main_menu"}]]});
+            return respond({ok:true,invite_menu:true});
           }
           if (callbackData === "main_menu") {
             await send("یکی از گزینه‌های زیر را انتخاب کن:",{inline_keyboard:[
