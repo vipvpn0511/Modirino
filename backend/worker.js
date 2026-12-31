@@ -259,6 +259,14 @@ export default {
        }
        const callback = update.callback_query;
       if (callback?.id) {
+        // Deduplicate callback updates before any outbound Telegram message.
+        const callbackUpdateId = String(update.update_id || ("callback:" + callback.id));
+        try {
+          const claimed = await env.DB.prepare("INSERT OR IGNORE INTO webhook_events (id,source,processed) VALUES (?,'telegram-bot-callback',1)").bind(callbackUpdateId).run();
+          if (claimed?.meta && Number(claimed.meta.changes) === 0) return respond({ok:true,duplicate:true});
+        } catch {
+          return respond({ok:false,error:"callback_dedup_storage_failed"},500);
+        }
         const callbackData = String(callback.data || "");
         const callbackChatId = String(callback.message?.chat?.id || "");
         const callbackUser = callback.from || {};
@@ -339,10 +347,6 @@ export default {
           const selected = callbackData.match(/^(purchase|renewal):(1m|2m|3m)$/);
           if (selected && callbackChatId) {
             const cardNumber = getPaymentCardNumber(env);
-            if (!cardNumber) {
-              await send("اطلاعات پرداخت موقتاً در دسترس نیست. لطفاً با مدیر تماس بگیرید.");
-              return respond({ok:false,error:"payment_card_secret_not_configured"},503);
-            }
             const plans = {
               "1m":{title:"یک‌ماهه",months:1,amount:200000},
               "2m":{title:"دوماهه",months:2,amount:400000},
@@ -355,7 +359,10 @@ export default {
             await audit(env,{id:"telegram:"+callbackChatId,label:callbackName},"subscription.order.created",orderId,{plan:selected[2],amount_toman:plan.amount,order_type:selected[1]});
             const typeLabel = selected[1] === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
             await sendOwnerTelegramAlert(env,"🔔 درخواست جدید "+typeLabel+"\n\n👤 مشتری: "+callbackName+"\n🆔 شناسه تلگرام: "+callbackChatId+"\nنام کاربری: "+(callbackUser.username?"@"+callbackUser.username:"ثبت نشده")+"\n📦 پلن: "+plan.title+"\n💰 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n🧾 کد سفارش: "+orderId+"\n📂 وضعیت: در انتظار بررسی", "subscription-order:"+orderId);
-            await send("✅ درخواست شما ثبت شد.\n\n📦 نوع درخواست: "+typeLabel+"\n🗓 پلن: "+plan.title+"\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\nشماره کارت جهت واریز:\n"+formatPaymentCardNumber(cardNumber)+"\n👤 به نام: علی خزیمه\n\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید.\n\n📝 توضیحات: ممکن است تمدید اشتراک با چند دقیقه تأخیر انجام شود.\n\n🕓 وضعیت سفارش: «در صف بررسی»\nکد پیگیری: "+orderId,{inline_keyboard:[
+            const paymentInstructions = cardNumber
+              ? "شماره کارت جهت واریز:\\n"+formatPaymentCardNumber(cardNumber)+"\\n👤 به نام: علی خزیمه\\n\\nپس از واریز، تصویر رسید را همین‌جا ارسال کنید."
+              : "اطلاعات کارت در حال حاضر در دسترس نیست. درخواست شما ثبت شد و مدیر اطلاعات پرداخت را برایتان ارسال می‌کند.";
+            await send("✅ درخواست شما ثبت شد.\\n\\n📦 نوع درخواست: "+typeLabel+"\\n🗓 پلن: "+plan.title+"\\n💳 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\\n\\n"+paymentInstructions+"\\n\\n📝 توضیحات: ممکن است تمدید اشتراک با چند دقیقه تأخیر انجام شود.\\n\\n🕓 وضعیت سفارش: «در صف بررسی»\\nکد پیگیری: "+orderId,{inline_keyboard:[
               [{text:"🔄 بازگشت به منوی اصلی",callback_data:"main_menu"}]
             ]});
             return respond({ok:true,order_created:true,order_id:orderId});
