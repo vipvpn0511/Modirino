@@ -1856,8 +1856,7 @@ async function sendPushToAll(env,payload) {
 const PAYMENT_CARD_IMAGE = "https://wsrv.nl/?url=https%3A%2F%2Fvipvpn0511.github.io%2FModirino%2Fassets%2Fpasargad-payment-card.svg&output=jpg&w=1200&q=90";
 function getPaymentCardNumber(env) {
   const configured=String(env?.PAYMENT_CARD_NUMBER||"").replace(/\D/g,"");
-  const value=/^\d{16}$/.test(configured) ? configured : "5022291551135526";
-  return /^\d{16}$/.test(value) ? value : "";
+  return /^\d{16}$/.test(configured) ? configured : "";
 }
 function formatPaymentCardNumber(value) {
   const digits=String(value||"").replace(/\D/g,"");
