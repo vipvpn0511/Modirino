@@ -1025,7 +1025,8 @@ export default {
       const order=await env.DB.prepare("SELECT id,peer_id,customer_name,plan_title,amount_toman FROM subscription_orders WHERE id=?").bind(orderId).first();
       if(!order) return respond({ok:false,error:"order_not_found"},404);
       await env.DB.prepare("UPDATE subscription_orders SET status=?,admin_note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?").bind(status,String(data?.admin_note||"").slice(0,500),orderId).run();
-      if(status==="approved") await qualifyReferralForApprovedOrder(env,order);\n      await audit(env,actor,"subscription.order.status",orderId,{status});
+      if(status==="approved") await qualifyReferralForApprovedOrder(env,order);
+      await audit(env,actor,"subscription.order.status",orderId,{status});
       if(status==="approved" || status==="rejected") {
         const message=status==="approved"
           ?"✅ پرداخت سفارش "+orderId+" تأیید شد. درخواست شما برای فعال‌سازی در حال پیگیری است."
