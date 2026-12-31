@@ -1486,7 +1486,16 @@ async function processBusinessTelegramUpdate(env,update,respond) {
         sent=await sendBusinessText((firstReplyIntro||"")+fallback);
       }
     } else if(mediaLooksLikeReceipt) {
-      reply="تصویر/فایل رسید دریافت شد و برای بررسی به مدیر ارجاع شد. دریافت رسید به معنی تأیید پرداخت نیست؛ نتیجه پس از بررسی اعلام می‌شود.";
+      const recentCustomerMessages=await env.DB.prepare("SELECT body FROM messages WHERE conversation_id=? AND direction='in' ORDER BY sent_at DESC LIMIT 30").bind(conversationId).all();
+      const usernameFromHistory=(recentCustomerMessages.results||[]).map(row=>String(row.body||"")).find(value=>/(?:saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9_-]+/i.test(value))||"";
+      const receiptFilterMatch=usernameFromHistory.match(/(?:saronet|ساورنت|tunnelino|تونلینو)[-_]?[a-z0-9_-]+/i);
+      const receiptFilterAccount=filterAccount||(receiptFilterMatch?receiptFilterMatch[0]:"");
+      const latestOrder=await env.DB.prepare("SELECT order_type,plan_title,id FROM subscription_orders WHERE peer_id=? ORDER BY created_at DESC LIMIT 1").bind(String(peerId)).first();
+      const receiptOrderType=latestOrder?.order_type==="renewal"?"تمدید اشتراک":latestOrder?.order_type==="purchase"?"خرید اشتراک":"نامشخص";
+      const receiptCaption=["🧾 رسید پرداخت مشتری","","👤 نام مشتری: "+title,"🆔 آیدی تلگرام: "+peerId,"🔗 نام کاربری: "+(sender.username?"@"+sender.username:"ثبت نشده"),"📦 نوع سفارش: "+receiptOrderType,latestOrder?.plan_title?"🗓 پلن: "+latestOrder.plan_title:"", "🔐 نام کاربری فیلترشکن: "+(receiptFilterAccount||"ثبت نشده"),"🧾 کد سفارش: "+(latestOrder?.id||"سفارش مرتبط پیدا نشد"),"🕓 تاریخ دریافت: "+requestDate,"","⚠️ رسید نیازمند بررسی مدیر است؛ پرداخت هنوز تأیید نشده است."].filter(Boolean).join("\n");
+      const receiptForward=await sendOwnerTelegramReceipt(env,media,receiptCaption,conversationId+":"+externalId);
+      if(!receiptForward.sent) await audit(env,{id:"system",label:"مدیرینو"},"telegram.receipt.forward_pending",conversationId,{reason:receiptForward.reason||"unknown",message_id:externalId});
+      reply=receiptForward.sent?"رسید شما دریافت و همراه مشخصات سفارش برای مدیر ارسال شد. نتیجه پس از بررسی اعلام می‌شود.":"رسید شما دریافت شد، اما در ارسال آن به مدیر اختلالی پیش آمد. لطفاً کمی بعد دوباره ارسال کنید یا با پشتیبانی تماس بگیرید.";
     } else if(asksComplaint) {
       reply="متوجه نارضایتی شما هستیم. موضوع برای رسیدگی مستقیم به مدیر ارجاع شد و نتیجه پس از بررسی به شما اطلاع داده می‌شود.";
     } else if(asksTechnicalSupport) {
@@ -2162,6 +2171,24 @@ async function sendOwnerTelegramAlert(env,text,dedupeKey="",replyMarkup=null) {
   }
 }
 
+async function sendOwnerTelegramReceipt(env,media,caption,dedupeKey="") {
+  if(!env.BOT_TOKEN || !env.DB || !media?.file_id) return {sent:false,reason:"missing_media_or_bot"};
+  let chatId=String(env.ADMIN_TELEGRAM_CHAT_ID||"").trim();
+  if(!chatId) {
+    const owner=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
+    chatId=String(owner?.owner_user_id||"").trim();
+  }
+  if(!chatId) return {sent:false,reason:"owner_chat_not_configured"};
+  const method=media.type==="document"?"sendDocument":"sendPhoto";
+  const mediaField=method==="sendDocument"?"document":"photo";
+  try {
+    const response=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/"+method,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chatId,[mediaField]:media.file_id,caption:String(caption||"").slice(0,1000)})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok) { await audit(env,{id:"system",label:"مدیرینو"},"telegram.receipt.forward_failed","owner",{http_status:response.status,description:String(data.description||"").slice(0,180),dedupe_key:dedupeKey}); return {sent:false,reason:"telegram_send_failed"}; }
+    await audit(env,{id:"system",label:"مدیرینو"},"telegram.receipt.forwarded","owner",{message_id:data.result?.message_id||null,dedupe_key:dedupeKey});
+    return {sent:true};
+  } catch(error) { await audit(env,{id:"system",label:"مدیرینو"},"telegram.receipt.forward_failed","owner",{error:String(error?.message||error).slice(0,180),dedupe_key:dedupeKey}); return {sent:false,reason:"network_error"}; }
+}
 async function audit(env,actor,action,target,details) {
   try { await env.DB.prepare("INSERT INTO audit_logs(id,actor_id,actor_label,action,target,details) VALUES(?,?,?,?,?,?)").bind(id(),actor?.id||"system",actor?.label||"سیستم",action,target||"",JSON.stringify(details||{})).run(); } catch {}
 }
