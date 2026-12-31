@@ -434,7 +434,25 @@ export default {
         message.voice ? {type:"voice",file_id:message.voice.file_id,file_name:null,mime_type:"audio/ogg",file_size:message.voice.file_size||null} : null;
       const body = message.text || message.caption || (media ? "["+media.type+"]" : "[پیام چندرسانه‌ای]");
       const sender = message.from || {};
+      const fullCommand=String(message.text||"").trim();
+      const command=(fullCommand.split(/\\s+/)[0]||"").toLowerCase();
+      const startPayload=fullCommand.split(/\\s+/)[1]||"";
       if (sender.is_bot) return respond({ok:true,ignored:true,reason:"bot_originated_message"});
+      if(command==="/start" && /^ref_[0-9]{3,30}$/.test(startPayload)) {
+        const referrer=startPayload.slice(4);
+        if(referrer!==peerId) await env.DB.prepare("INSERT OR IGNORE INTO referrals(id,referrer_peer_id,referred_peer_id,status) VALUES(?,?,?,'registered')").bind("ref_"+referrer+"_"+peerId,referrer,peerId).run();
+      }
+      if(command==="/invite" || command==="/referrals") {
+        await env.DB.prepare("INSERT OR IGNORE INTO referral_links(referrer_peer_id,code) VALUES(?,?)").bind(peerId,"ref_"+peerId).run();
+        const me=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getMe");
+        const meData=await me.json().catch(()=>({}));
+        const botUsername=String(meData?.result?.username||"");
+        const stats=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END) AS qualified FROM referrals WHERE referrer_peer_id=?").bind(peerId).first();
+        const qualified=Number(stats?.qualified||0), remaining=5-(qualified%5||0);
+        const inviteText=botUsername ? "🎁 باشگاه معرفی مشتری مدیرینو\\n\\nلینک اختصاصی دعوت شما:\\nhttps://t.me/"+botUsername+"?start=ref_"+peerId+"\\n\\n👥 معرفی‌های ثبت‌شده: "+Number(stats?.total||0)+" نفر\\n✅ معرفی‌های موفق: "+qualified+" نفر\\n🎯 تا پاداش بعدی: "+(qualified>0&&qualified%5===0?0:remaining)+" نفر\\n\\n🏆 با هر ۵ مشتری جدید که از لینک شما وارد شوند و خریدشان تأیید شود، یک ماه اشتراک رایگان می‌گیرید. پاداش پس از بررسی مدیر فعال می‌شود." : "فعلاً ساخت لینک دعوت ممکن نیست؛ کمی بعد دوباره تلاش کنید.";
+        await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:peerId,text:inviteText,disable_web_page_preview:true})});
+        return respond({ok:true,referral_menu:true});
+      }
       const title = [sender.first_name, sender.last_name].filter(Boolean).join(" ") || message.chat.title || "کاربر تلگرام";
       const externalId = String(message.message_id || id());
       try {
