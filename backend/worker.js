@@ -320,11 +320,11 @@ export default {
             const customerSend=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:order.peer_id,text:customerMessage})});
             const customerData=await customerSend.json().catch(()=>({}));
             await audit(env,{id:"telegram:"+ownerId,label:"مدیر تلگرام"},"subscription.payment."+action,orderId,{customer_notified:Boolean(customerSend.ok&&customerData.ok)});
-            const oldText=String(callback.message?.caption||callback.message?.text||"");
+            const oldText=String(callback.message?.text||"");
             const statusLabel=action==="approve"?"تأیید پرداخت شد":"رسید رد شد";
             const updatedText=oldText+"\n\n📂 وضعیت: "+statusLabel;
             if(callback.message?.message_id) {
-              const edit=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/editMessageCaption",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:callbackChatId,message_id:callback.message.message_id,caption:updatedText.slice(0,1000),reply_markup:{inline_keyboard:[]}})});
+              const edit=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/editMessageText",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:callbackChatId,message_id:callback.message.message_id,text:updatedText.slice(0,3900),reply_markup:{inline_keyboard:[]}})});
               const editData=await edit.json().catch(()=>({}));
               if(!edit.ok||!editData.ok) await audit(env,{id:"system",label:"مدیرینو"},"subscription.receipt.alert_edit_failed",orderId,{description:editData.description||"edit failed"});
             }
@@ -2268,8 +2268,10 @@ async function sendScheduledDailyFinanceReport(env) {
 }
 
 async function buildDailyFinanceReport(env) {
-  const totals=await env.DB.prepare("SELECT COUNT(*) AS orders, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved_count, SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END) AS rejected_count, SUM(CASE WHEN status='pending_review' THEN 1 ELSE 0 END) AS pending_count, SUM(CASE WHEN status='approved' THEN amount_toman ELSE 0 END) AS approved_amount FROM subscription_orders WHERE date(created_at)=date('now','localtime')").first();
-  const referrals=await env.DB.prepare("SELECT COUNT(*) AS qualified FROM referrals WHERE status='qualified' AND date(qualified_at)=date('now','localtime')").first();
+  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Tehran",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
+  const reportDate=parts.find(x=>x.type==="year").value+"-"+parts.find(x=>x.type==="month").value+"-"+parts.find(x=>x.type==="day").value;
+  const totals=await env.DB.prepare("SELECT COUNT(*) AS orders, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved_count, SUM(CASE WHEN status='rejected' THEN 1 ELSE 0 END) AS rejected_count, SUM(CASE WHEN status='pending_review' THEN 1 ELSE 0 END) AS pending_count, SUM(CASE WHEN status='approved' THEN amount_toman ELSE 0 END) AS approved_amount FROM subscription_orders WHERE date(created_at,'+3 hours','+30 minutes')=?").bind(reportDate).first();
+  const referrals=await env.DB.prepare("SELECT COUNT(*) AS qualified FROM referrals WHERE status='qualified' AND date(qualified_at,'+3 hours','+30 minutes')=?").bind(reportDate).first();
   const rewards=await env.DB.prepare("SELECT COUNT(*) AS pending FROM referral_rewards WHERE status='pending'").first();
   const fmt=value=>new Intl.NumberFormat("fa-IR").format(Number(value||0));
   return ["📊 گزارش مالی روزانه مدیرینو","📅 تاریخ: "+new Date().toLocaleDateString("fa-IR",{timeZone:"Asia/Tehran"}),"","🧾 سفارش‌های امروز: "+fmt(totals?.orders),"✅ پرداخت تأییدشده: "+fmt(totals?.approved_count),"❌ رسید ردشده: "+fmt(totals?.rejected_count),"⏳ در انتظار بررسی: "+fmt(totals?.pending_count),"💰 مجموع پرداخت تأییدشده: "+fmt(totals?.approved_amount)+" تومان","","🎁 معرفی موفق امروز: "+fmt(referrals?.qualified),"🏆 پاداش‌های در انتظار اعطا: "+fmt(rewards?.pending),"","توجه: مبلغ فقط از سفارش‌های تأییدشده محاسبه شده است."].join("\n");
