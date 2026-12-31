@@ -462,19 +462,7 @@ export default {
           }
         }
         await audit(env,{id:"telegram:"+peerId,label:title},"message.received",conversationId,{media:media?.type||"text"});
-        const fullCommand=String(message.text||"").trim();
-        const command=fullCommand.split(/\s+/)[0].toLowerCase();
-        const startPayload=fullCommand.split(/\s+/)[1]||"";
-        if(command==="/start" && /^ref_[0-9]{3,30}$/.test(startPayload)) { const referrer=startPayload.slice(4); if(referrer!==peerId) await env.DB.prepare("INSERT OR IGNORE INTO referrals(id,referrer_peer_id,referred_peer_id,status) VALUES(?,?,?,'registered')").bind("ref_"+referrer+"_"+peerId,referrer,peerId).run(); }
-        if(command==="/invite" || command==="/referrals") {
-          await env.DB.prepare("INSERT OR IGNORE INTO referral_links(referrer_peer_id,code) VALUES(?,?)").bind(peerId,"ref_"+peerId).run();
-          const me=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getMe"); const meData=await me.json().catch(()=>({})); const botUsername=String(meData?.result?.username||"");
-          const stats=await env.DB.prepare("SELECT COUNT(*) AS total,SUM(CASE WHEN status='qualified' THEN 1 ELSE 0 END) AS qualified FROM referrals WHERE referrer_peer_id=?").bind(peerId).first();
-          const qualified=Number(stats?.qualified||0), remaining=5-(qualified%5||0);
-          const inviteText=botUsername ? "🎁 باشگاه معرفی مشتری مدیرینو\\n\\nلینک اختصاصی دعوت شما:\\nhttps://t.me/"+botUsername+"?start=ref_"+peerId+"\\n\\n👥 معرفی‌های ثبت‌شده: "+Number(stats?.total||0)+" نفر\\n✅ معرفی‌های موفق: "+qualified+" نفر\\n🎯 تا پاداش بعدی: "+(qualified>0&&qualified%5===0?0:remaining)+" نفر\\n\\n🏆 با هر ۵ مشتری جدید که از لینک شما وارد شوند و خریدشان تأیید شود، یک ماه اشتراک رایگان می‌گیرید. پاداش پس از بررسی مدیر فعال می‌شود." : "فعلاً ساخت لینک دعوت ممکن نیست؛ کمی بعد دوباره تلاش کنید.");
-          await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:peerId,text:inviteText,disable_web_page_preview:true})});
-          return respond({ok:true,referral_menu:true});
-        }
+
         if(command==="/start" || command==="/menu") {
           const owner=await env.DB.prepare("SELECT owner_user_id FROM telegram_business_connections WHERE owner_user_id<>'' ORDER BY updated_at DESC LIMIT 1").first();
           if(owner?.owner_user_id && String(owner.owner_user_id)===String(sender.id||"")) {
@@ -2048,11 +2036,11 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS sms_ai_settings (id INTEGER PRIMARY KEY CHECK(id=1),auto_reply_enabled INTEGER NOT NULL DEFAULT 0,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
     await env.DB.prepare("INSERT OR IGNORE INTO sms_ai_settings(id,auto_reply_enabled) VALUES(1,0)").run();
     await env.DB.prepare("INSERT OR IGNORE INTO ai_settings(id,auto_reply_enabled) VALUES(1,0)").run();
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_intents(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',needs_human INTEGER NOT NULL DEFAULT 0,summary TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS referrals(id TEXT PRIMARY KEY,referrer_peer_id TEXT NOT NULL,referred_peer_id TEXT NOT NULL UNIQUE,status TEXT NOT NULL DEFAULT 'registered',order_id TEXT UNIQUE,created_at TEXT DEFAULT CURRENT_TIMESTAMP,qualified_at TEXT)").run();
     await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_referrals_referrer_status ON referrals(referrer_peer_id,status)").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS referral_rewards(id TEXT PRIMARY KEY,referrer_peer_id TEXT NOT NULL,milestone INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(referrer_peer_id,milestone))").run();
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS referral_links(referrer_peer_id TEXT PRIMARY KEY,code TEXT NOT NULL UNIQUE,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS customer_intents(id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,external_id TEXT NOT NULL,category TEXT NOT NULL,priority TEXT NOT NULL DEFAULT 'normal',needs_human INTEGER NOT NULL DEFAULT 0,summary TEXT NOT NULL DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(conversation_id,external_id))").run();
     for (const column of [
       "ALTER TABLE customer_intents ADD COLUMN status TEXT NOT NULL DEFAULT 'new'",
       "ALTER TABLE customer_intents ADD COLUMN admin_note TEXT NOT NULL DEFAULT ''",
