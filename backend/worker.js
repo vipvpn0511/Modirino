@@ -359,12 +359,10 @@ export default {
             await audit(env,{id:"telegram:"+callbackChatId,label:callbackName},"subscription.order.created",orderId,{plan:selected[2],amount_toman:plan.amount,order_type:selected[1]});
             const typeLabel = selected[1] === "renewal" ? "تمدید اشتراک" : "خرید اشتراک";
             await sendOwnerTelegramAlert(env,"🔔 درخواست جدید "+typeLabel+"\n\n👤 مشتری: "+callbackName+"\n🆔 شناسه تلگرام: "+callbackChatId+"\nنام کاربری: "+(callbackUser.username?"@"+callbackUser.username:"ثبت نشده")+"\n📦 پلن: "+plan.title+"\n💰 مبلغ: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n🧾 کد سفارش: "+orderId+"\n📂 وضعیت: در انتظار بررسی", "subscription-order:"+orderId);
-            const paymentInstructions = cardNumber
-              ? "💳 اطلاعات پرداخت\\nشماره کارت: "+formatPaymentCardNumber(cardNumber)+"\\nبه نام: علی خزیمه\\n\\nپس از واریز، تصویر رسید را در همین گفت‌وگو ارسال کنید."
-              : "💳 اطلاعات پرداخت\\nشماره کارت هنوز از طرف مدیر ثبت نشده است. برای دریافت اطلاعات پرداخت، از دکمه پشتیبانی استفاده کنید.";
-            const invoiceText = "━━━━━━━━━━━━━━━━━━\\n       🧾 فاکتور سفارش مدیرینو\\n━━━━━━━━━━━━━━━━━━\\n\\n✅ درخواست شما با موفقیت ثبت شد.\\n\\n🔹 نوع سفارش: "+typeLabel+"\\n🔹 مدت اشتراک: "+plan.title+"\\n🔹 مبلغ قابل پرداخت: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\\n\\n"+paymentInstructions+"\\n\\n📌 وضعیت سفارش: در انتظار بررسی مدیر\\n🆔 کد پیگیری: "+orderId+"\\n👤 شناسه پشتیبانی: @Ali_kh_26\\n━━━━━━━━━━━━━━━━━━\\nاز اعتماد شما سپاسگزاریم 🌹";
+            const paymentInstructions = "💳 اطلاعات پرداخت\n🏦 بانک: پاسارگاد\n💳 شماره کارت: "+formatPaymentCardNumber(cardNumber)+"\n👤 به نام: علی خزیمه\n\n📸 پس از واریز، تصویر رسید پرداخت را همین‌جا ارسال کنید تا سفارش شما بررسی و فعال‌سازی شود.";
+            const invoiceText = "━━━━━━━━━━━━━━━━━━\n       🧾 فاکتور سفارش مدیرینو\n━━━━━━━━━━━━━━━━━━\n\n✅ درخواست شما با موفقیت ثبت شد.\n\n🔹 نوع سفارش: "+typeLabel+"\n🔹 مدت اشتراک: "+plan.title+"\n🔹 مبلغ قابل پرداخت: "+new Intl.NumberFormat("fa-IR").format(plan.amount)+" تومان\n\n"+paymentInstructions+"\n\n📌 وضعیت سفارش: در انتظار پرداخت و بررسی مدیر\n🆔 کد پیگیری: "+orderId+"\n👤 پشتیبانی: @Ali_kh_26\n━━━━━━━━━━━━━━━━━━\nاز اعتماد شما سپاسگزاریم 🌹";
             await send(invoiceText,{inline_keyboard:[
-              [{text:"💬 پشتیبانی و دریافت اطلاعات پرداخت",url:"https://t.me/Ali_kh_26"}],
+              [{text:"💬 پشتیبانی",url:"https://t.me/Ali_kh_26"}],
               [{text:"🔄 بازگشت به منوی اصلی",callback_data:"main_menu"}]
             ]});
             return respond({ok:true,order_created:true,order_id:orderId});
@@ -1742,7 +1740,8 @@ async function sendPushToAll(env,payload) {
 
 const PAYMENT_CARD_IMAGE = "https://wsrv.nl/?url=https%3A%2F%2Fvipvpn0511.github.io%2FModirino%2Fassets%2Fpasargad-payment-card.svg&output=jpg&w=1200&q=90";
 function getPaymentCardNumber(env) {
-  const value=String(env?.PAYMENT_CARD_NUMBER||"").replace(/\D/g,"");
+  const configured=String(env?.PAYMENT_CARD_NUMBER||"").replace(/\D/g,"");
+  const value=/^\d{16}$/.test(configured) ? configured : "5022291551135526";
   return /^\d{16}$/.test(value) ? value : "";
 }
 function formatPaymentCardNumber(value) {
